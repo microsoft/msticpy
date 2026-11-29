@@ -81,7 +81,7 @@ sources:
         {table}
         | where {time_column} >= datetime({start})
         | where {time_column} <= datetime({end})
-        | where DeviceName == "{host_name}" or DeviceID == "{device_id}"
+        | where DeviceName == "{host_name}" or DeviceId == "{device_id}"
         {add_query_items}'
       uri: None
     parameters:
