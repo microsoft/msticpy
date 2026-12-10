@@ -156,8 +156,9 @@ def check_and_install_missing_packages(
         pkg_command.append("--upgrade")
     pkg_success = True
     for package in pkgbar:
-        if is_ipython():
-            get_ipython().run_line_magic("pip", " ".join(pkg_command + [package]))
+        shell = get_ipython()
+        if shell is not None:
+            shell.run_line_magic("pip", " ".join(pkg_command + [package]))
         else:
             try:
                 subprocess.run(  # nosec
@@ -190,7 +191,7 @@ _MSTICPY_USER_AGENT = _get_mp_ua()
 @export
 def mp_ua_header() -> dict[str, str]:
     """Return headers dict for MSTICPy User Agent."""
-    return {"UserAgent": _get_mp_ua()}
+    return {"User-Agent": _get_mp_ua()}
 
 
 @export
