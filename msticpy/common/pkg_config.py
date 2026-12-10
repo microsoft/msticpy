@@ -298,10 +298,15 @@ def _get_default_config():
     try:
         from importlib.resources import (  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
             as_file,
-            files,
         )
 
-        package_path: AbstractContextManager = as_file(files(package).joinpath(_CONFIG_FILE))
+        pkg_path: Path | None = _get_pkg_path(package)
+        if pkg_path:
+            package_path: AbstractContextManager = as_file(
+                pkg_path.joinpath(_CONFIG_FILE)
+            )
+        else:
+            package_path = as_file(_CONFIG_FILE)
     except ImportError:
         # If importlib.resources is not available we fall back to
         # older Python method

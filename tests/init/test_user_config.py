@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Module docstring."""
+
 import os
 
 import pytest
@@ -12,7 +13,7 @@ import yaml
 
 import msticpy
 from msticpy.common.pkg_config import set_config
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.init import user_config
 
 # pylint: disable=redefined-outer-name, unused-import, ungrouped-imports

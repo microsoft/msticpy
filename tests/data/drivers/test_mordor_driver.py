@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 import pytest_check as check
 
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.data.drivers import mordor_driver
 from msticpy.data.drivers.mordor_driver import (
     _MITRE_TACTICS_CACHE,
