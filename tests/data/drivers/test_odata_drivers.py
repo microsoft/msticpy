@@ -15,7 +15,7 @@ import respx
 
 from msticpy.common.exceptions import MsticpyUserConfigError
 from msticpy.data.core.query_defns import DataEnvironment
-from msticpy.data.core.data_providers import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider, _load_driver_class
 from msticpy.data.drivers.mdatp_driver import MDATPDriver
 from msticpy.data.drivers.security_graph_driver import SecurityGraphDriver
 
@@ -67,7 +67,7 @@ _MDEF_TESTS = [
 def test_MDE_driver(env, api, cloud: None):
     """Test class MDE driver."""
     env_enum = DataEnvironment.parse(env)
-    driver_cls = import_driver(env_enum)
+    driver_cls = _load_driver_class(env_enum)
     with custom_mp_config(MP_PATH):
         driver = driver_cls(data_environment=env_enum, cloud=cloud)
     check.is_instance(driver, MDATPDriver)
@@ -119,7 +119,7 @@ def _mde_create_mock(httpx):
 @patch("msticpy.data.drivers.odata_driver.httpx")
 def test_mde_connect(httpx, env, api):
     """Test security graph driver."""
-    driver_cls = import_driver(DataEnvironment.parse(env))
+    driver_cls = _load_driver_class(DataEnvironment.parse(env))
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.parse(env))
     _mde_pre_checks(mde_drv=mde_drv, api=api)
@@ -144,7 +144,7 @@ _MDE_CONNECT_STR = [
 )
 def test_mde_connect_str(httpx, env, api, con_str):
     """Test security graph driver."""
-    driver_cls = import_driver(DataEnvironment.parse(env))
+    driver_cls = _load_driver_class(DataEnvironment.parse(env))
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.parse(env))
     _mde_pre_checks(mde_drv=mde_drv, api=api)
@@ -170,7 +170,7 @@ _MDE_CONNECT_PARAMS = [
 @patch("msticpy.data.drivers.odata_driver.httpx")
 def test_mde_connect_params(httpx, env, api, params):
     """Test security graph driver."""
-    driver_cls = import_driver(DataEnvironment.parse(env))
+    driver_cls = _load_driver_class(DataEnvironment.parse(env))
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.parse(env))
     _mde_pre_checks(mde_drv=mde_drv, api=api)
@@ -186,7 +186,7 @@ _AUTH_RESP = {"access_token": "123456789"}
 @patch("msticpy.data.drivers.odata_driver.httpx")
 def test_security_graph_connect(httpx):
     """Test security graph driver."""
-    driver_cls = import_driver(DataEnvironment.SecurityGraph)
+    driver_cls = _load_driver_class(DataEnvironment.SecurityGraph)
     with custom_mp_config(MP_PATH):
         sec_graph = driver_cls()
     assert isinstance(sec_graph, SecurityGraphDriver)
@@ -214,7 +214,7 @@ def test_security_graph_connect(httpx):
 @pytest.mark.skipif(not _RGE_IMP_OK, reason="Partial msticpy install")
 def test_ResourceGraph():
     """Test resource graph driver."""
-    driver_cls = import_driver(DataEnvironment.ResourceGraph)
+    driver_cls = _load_driver_class(DataEnvironment.ResourceGraph)
     resource_graph = driver_cls()
     assert isinstance(resource_graph, ResourceGraphDriver)
 
@@ -261,7 +261,7 @@ def test_odata_prepare_param_dict_from_filter():
 
 def test_odata_connect_missing_tenant_id():
     """Test connection with missing tenant_id."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -273,7 +273,7 @@ def test_odata_connect_missing_tenant_id():
 
 def test_odata_connect_missing_auth_method():
     """Test connection with missing authentication method."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -286,7 +286,7 @@ def test_odata_connect_missing_auth_method():
 @patch("msticpy.data.drivers.odata_driver.httpx")
 def test_odata_query_not_connected(httpx):
     """Test query when not connected."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -309,7 +309,7 @@ def test_odata_query_not_connected(httpx):
 @patch("msticpy.data.drivers.odata_driver.httpx.post")
 def test_odata_query_with_results_success(mock_post):
     """Test successful query execution with results."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -347,7 +347,7 @@ def test_odata_query_with_results_success(mock_post):
 @patch("msticpy.data.drivers.odata_driver.httpx.post")
 def test_odata_query_with_empty_results(mock_post):
     """Test query execution with empty results."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -382,7 +382,7 @@ def test_odata_query_with_empty_results(mock_post):
 @patch("msticpy.data.drivers.odata_driver.httpx.post")
 def test_odata_query_unauthorized(mock_post):
     """Test query with unauthorized error."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -417,7 +417,7 @@ def test_odata_query_unauthorized(mock_post):
 @patch("msticpy.data.drivers.odata_driver.httpx.post")
 def test_odata_query_rate_limit(mock_post):
     """Test query with rate limit error."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
@@ -520,7 +520,7 @@ def test_check_config_item_present():
 @patch("msticpy.data.drivers.odata_driver.httpx")
 def test_mde_delegated_auth(mock_httpx, mock_msal):
     """Test MDE driver with delegated authentication."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
 
     mock_msal_instance = Mock()
     mock_msal_instance.token = "delegated_token_123"
@@ -542,7 +542,7 @@ def test_mde_delegated_auth(mock_httpx, mock_msal):
 @patch("msticpy.data.drivers.odata_driver.load_der_x509_certificate")
 def test_mde_certificate_auth(mock_load_cert, mock_app):
     """Test MDE driver with certificate authentication."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
 
     # Mock certificate
     mock_cert = Mock()
@@ -591,7 +591,7 @@ def test_mde_certificate_auth(mock_load_cert, mock_app):
 @patch("msticpy.data.drivers.odata_driver.httpx.post")
 def test_mde_oauth_v2_scope_handling(mock_post):
     """Test OAuth v2 scope handling in request body."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
 
     # Mock authentication response
     auth_response = Mock()
@@ -612,7 +612,7 @@ def test_mde_oauth_v2_scope_handling(mock_post):
 @patch("msticpy.data.drivers.odata_driver.httpx.post")
 def test_odata_query_get_method(mock_post, mock_get):
     """Test query execution using GET method."""
-    driver_cls = import_driver(DataEnvironment.MDE)
+    driver_cls = _load_driver_class(DataEnvironment.MDE)
     with custom_mp_config(MP_PATH):
         mde_drv = driver_cls(data_environment=DataEnvironment.MDE)
 
