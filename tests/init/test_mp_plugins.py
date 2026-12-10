@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Tests for mp_plugins module."""
+
 import re
 
 import pandas as pd
@@ -18,7 +19,7 @@ from msticpy.context.tilookup import TILookup
 from msticpy.context.tiproviders.ti_provider_base import TIProvider
 from msticpy.data import drivers
 from msticpy.data.core.data_providers import QueryProvider
-from msticpy.data.drivers import DriverBase
+from msticpy.data.drivers.driver_base import DriverBase
 from msticpy.init.mp_plugins import read_plugins
 
 from ..unit_test_lib import custom_mp_config, get_test_data_path

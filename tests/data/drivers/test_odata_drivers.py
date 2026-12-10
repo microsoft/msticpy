@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Miscellaneous data provider driver tests."""
+
 import sys
 from unittest.mock import Mock, patch
 
@@ -13,8 +14,8 @@ import pytest_check as check
 import respx
 
 from msticpy.common.exceptions import MsticpyUserConfigError
-from msticpy.data import DataEnvironment, QueryProvider
-from msticpy.data.drivers import import_driver
+from msticpy.data.core.query_defns import DataEnvironment
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.data.drivers.mdatp_driver import MDATPDriver
 from msticpy.data.drivers.security_graph_driver import SecurityGraphDriver
 

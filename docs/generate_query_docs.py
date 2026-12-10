@@ -12,7 +12,7 @@ import pandas as pd
 import tqdm
 from tabulate import tabulate  # type: ignore
 
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 
 __author__ = "Ian Hellen"
 

@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """TIProviders test class."""
+
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
@@ -16,7 +17,7 @@ from msticpy.common.provider_settings import get_provider_settings
 from msticpy.context.lookup_result import LookupStatus
 from msticpy.context.tilookup import TILookup
 from msticpy.context.tiproviders.azure_sent_byoti import AzSTI
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.data.core.data_providers import DriverBase
 
 from ..unit_test_lib import custom_mp_config, get_test_data_path
