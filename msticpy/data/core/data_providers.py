@@ -90,7 +90,6 @@ def _load_driver_class(data_environment: str | DataEnvironment) -> type[DriverBa
     whose value is either a :class:`~msticpy.data.core.query_defns.DataEnvironment` enum
     member or a plain string (for external namespace drivers).
     """
-
     if isinstance(data_environment, DataEnvironment):
         mod_name, cls_name = _ENVIRONMENT_DRIVERS.get(data_environment, (None, None))
 

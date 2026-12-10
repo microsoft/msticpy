@@ -732,7 +732,7 @@ def test_init_invalid_driver() -> None:
     with patch(
         "msticpy.data.core.data_providers._load_driver_class",
         return_value=QueryProvider,
-    ) as mocked_import_driver, pytest.raises(
+    ) as mocked_load_driver_class, pytest.raises(
         LookupError,
         match=f"Could not find suitable data provider for",
     ):
@@ -740,8 +740,8 @@ def test_init_invalid_driver() -> None:
             data_environment=data_environment,
             driver=None,
         )
-        check.is_true(mocked_import_driver.called)
-        check.equal(mocked_import_driver.call_count, 1)
+        check.is_true(mocked_load_driver_class.called)
+        check.equal(mocked_load_driver_class.call_count, 1)
 
 
 def test_check_environment_unknown_str_env() -> None:

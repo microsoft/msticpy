@@ -296,8 +296,9 @@ def _get_default_config():
     """Return the package default config file."""
     package = "msticpy"
     try:
-        from importlib.resources import \
-            as_file  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
+        from importlib.resources import (  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
+            as_file,
+        )
 
         pkg_path: Path | None = _get_pkg_path(package)
         if pkg_path:

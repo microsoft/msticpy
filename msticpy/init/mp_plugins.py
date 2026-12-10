@@ -41,7 +41,7 @@ from ..context.contextproviders.context_provider_base import ContextProvider
 from ..context.tilookup import TILookup
 from ..context.tiproviders.ti_provider_base import TIProvider
 from ..data import drivers
-from ..data.drivers import DriverBase
+from ..data.drivers.driver_base import DriverBase
 
 __version__ = VERSION
 __author__ = "Ian Hellen"
