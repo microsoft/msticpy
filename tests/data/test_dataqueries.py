@@ -777,7 +777,7 @@ def test_check_environment_str_custom_provider() -> None:
         mod_info: MagicMock = MagicMock()
         mod_info.name = data_environment
         mod: MagicMock = MagicMock()
-        mod.DATA_ENVIRONMENT = {data_environment: (data_environment, data_environment)}
+        mod.DATA_ENVIRONMENT = {data_environment: data_environment}
         mocked_iter_modules.return_value = [mod_info]
         mocked_import_modules.return_value = mod
         data_env, env_name = QueryProvider._check_environment(data_environment)
