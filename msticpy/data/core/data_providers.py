@@ -10,12 +10,15 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from functools import partial
+from importlib import import_module
 from pathlib import Path
+from pkgutil import iter_modules
 from typing import TYPE_CHECKING, Any
 
 from typing_extensions import Self
 
 from ..._version import VERSION
+from ...common.exceptions import MsticpyImportExtraError
 from ...common.pkg_config import get_config
 from ...common.utility import export, valid_pyname
 from ...nbwidgets.query_time import QueryTime
@@ -47,6 +50,65 @@ _COMPATIBLE_DRIVER_MAPPINGS: dict[str, list[str]] = {
 }
 
 logger: logging.Logger = logging.getLogger(__name__)
+
+_ENVIRONMENT_DRIVERS: dict[DataEnvironment, tuple[str, str]] = {
+    DataEnvironment.LogAnalytics: ("azure_monitor_driver", "AzureMonitorDriver"),
+    DataEnvironment.SecurityGraph: ("security_graph_driver", "SecurityGraphDriver"),
+    DataEnvironment.Kusto: ("azure_kusto_driver", "AzureKustoDriver"),
+    DataEnvironment.MDATP: ("mdatp_driver", "MDATPDriver"),
+    DataEnvironment.MDE: ("mdatp_driver", "MDATPDriver"),
+    DataEnvironment.LocalData: ("local_data_driver", "LocalDataDriver"),
+    DataEnvironment.OSQueryLogs: ("local_osquery_driver", "OSQueryLogDriver"),
+    DataEnvironment.Splunk: ("splunk_driver", "SplunkDriver"),
+    DataEnvironment.Mordor: ("mordor_driver", "MordorDriver"),
+    DataEnvironment.Sumologic: ("sumologic_driver", "SumologicDriver"),
+    DataEnvironment.ResourceGraph: ("resource_graph_driver", "ResourceGraphDriver"),
+    DataEnvironment.M365D: ("mdatp_driver", "MDATPDriver"),
+    DataEnvironment.Cybereason: ("cybereason_driver", "CybereasonDriver"),
+    DataEnvironment.Elastic: ("elastic_driver", "ElasticDriver"),
+    DataEnvironment.MSSentinel_New: ("azure_monitor_driver", "AzureMonitorDriver"),
+    DataEnvironment.Kusto_New: ("azure_kusto_driver", "AzureKustoDriver"),
+    DataEnvironment.VelociraptorLogs: (
+        "local_velociraptor_driver",
+        "VelociraptorLogDriver",
+    ),
+    DataEnvironment.MSSentinel_Legacy: ("azure_monitor_driver", "AzureMonitorDriver"),
+    DataEnvironment.Kusto_Legacy: ("azure_kusto_driver", "AzureKustoDriver"),
+    DataEnvironment.M365DGraph: ("mdatp_driver", "MDATPDriver"),
+    DataEnvironment.Prismacloud: ("prismacloud_driver", "PrismaCloudDriver"),
+    DataEnvironment.MSSentinelSearch: ("azure_search_driver", "AzureSearchDriver"),
+    DataEnvironment.OpenObserve: ("openobserve_driver", "OpenObserveDriver"),
+}
+
+CUSTOM_DRIVERS: dict[str, tuple[str, str]] = {}
+
+
+def _load_driver_class(data_environment: str | DataEnvironment) -> type[DriverBase]:
+    """Scan the drivers namespace and return the DriverBase subclass for data_environment.
+
+    Driver modules advertise themselves via a module-level ``DataEnvironment`` attribute
+    whose value is either a :class:`~msticpy.data.core.query_defns.DataEnvironment` enum
+    member or a plain string (for external namespace drivers).
+    """
+
+    if isinstance(data_environment, DataEnvironment):
+        mod_name, cls_name = _ENVIRONMENT_DRIVERS.get(data_environment, (None, None))
+
+        if not (mod_name and cls_name):
+            raise ValueError(
+                f"No driver available for environment {data_environment.name}.",
+                "Possible values are:",
+                ", ".join(env.name for env in _ENVIRONMENT_DRIVERS),
+            )
+
+        imp_module = import_module(f"msticpy.data.drivers.{mod_name}")
+        return getattr(imp_module, cls_name)
+
+    if data_environment in CUSTOM_DRIVERS:
+        mod_name, cls_name = CUSTOM_DRIVERS[data_environment]
+        imp_module = import_module(f"msticpy.data.drivers.{mod_name}")
+        return getattr(imp_module, cls_name)
+    raise LookupError(f"Could not find suitable data provider for {data_environment}")
 
 
 # These are mixin classes that do not have an __init__ method
@@ -111,7 +173,7 @@ class QueryProvider(QueryProviderConnectionsMixin, QueryProviderUtilsMixin):
 
         self._driver_kwargs: dict[str, Any] = kwargs.copy()
         if driver is None:
-            self.driver_class: type[DriverBase] = drivers.import_driver(data_environment)
+            self.driver_class: type[DriverBase] = _load_driver_class(data_environment)
             if issubclass(self.driver_class, DriverBase):
                 driver = self.driver_class(data_environment=data_environment, **kwargs)
             else:
@@ -161,9 +223,27 @@ class QueryProvider(QueryProviderConnectionsMixin, QueryProviderUtilsMixin):
             if data_env != DataEnvironment.Unknown:
                 data_environment = data_env
                 environment_name: str = data_environment.name
-            elif data_environment in drivers.CUSTOM_PROVIDERS:
-                environment_name = data_environment
             else:
+                base_path: Path = Path(__file__).parent.parent
+                for mod_info in iter_modules(
+                    path
+                    for path in drivers.__path__
+                    if not path.startswith(str(base_path))
+                ):
+                    try:
+                        mod = import_module(
+                            f"msticpy.data.drivers.{mod_info.name}"
+                        )
+                    except (ModuleNotFoundError, MsticpyImportExtraError):
+                        continue
+                    if isinstance(getattr(mod, "DATA_ENVIRONMENT", None), dict) and (
+                        data_environment in mod.DATA_ENVIRONMENT
+                    ):
+                        CUSTOM_DRIVERS[data_environment] = (
+                            mod_info.name,
+                            mod.DATA_ENVIRONMENT[data_environment],
+                        )
+                        return data_environment, data_environment
                 err_msg: str = f"Unknown data environment {data_environment}"
                 raise TypeError(err_msg)
         elif isinstance(data_environment, DataEnvironment):
