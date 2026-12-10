@@ -41,6 +41,7 @@ from ..context.contextproviders.context_provider_base import ContextProvider
 from ..context.tilookup import TILookup
 from ..context.tiproviders.ti_provider_base import TIProvider
 from ..data import drivers
+from ..data.core.data_providers import CUSTOM_DRIVERS
 from ..data.drivers.driver_base import DriverBase
 
 __version__ = VERSION
@@ -105,7 +106,10 @@ def load_plugins_from_path(plugin_path: str | Path):
                 if not isinstance(plugin_names, list | tuple):
                     plugin_names = (plugin_names,)
                 for plugin_name in plugin_names:
-                    reg_dest.CUSTOM_PROVIDERS[plugin_name] = obj
+                    if issubclass(obj, DriverBase):
+                        CUSTOM_DRIVERS[plugin_name] = obj
+                    else:
+                        reg_dest.CUSTOM_PROVIDERS[plugin_name] = obj
 
 
 def _get_plugin_type(plugin_class):

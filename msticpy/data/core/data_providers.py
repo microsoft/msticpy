@@ -80,7 +80,7 @@ _ENVIRONMENT_DRIVERS: dict[DataEnvironment, tuple[str, str]] = {
     DataEnvironment.OpenObserve: ("openobserve_driver", "OpenObserveDriver"),
 }
 
-CUSTOM_DRIVERS: dict[str, tuple[str, str]] = {}
+CUSTOM_DRIVERS: dict[str, type[DriverBase]] = {}
 
 
 def _load_driver_class(data_environment: str | DataEnvironment) -> type[DriverBase]:
@@ -104,9 +104,7 @@ def _load_driver_class(data_environment: str | DataEnvironment) -> type[DriverBa
         return getattr(imp_module, cls_name)
 
     if data_environment in CUSTOM_DRIVERS:
-        mod_name, cls_name = CUSTOM_DRIVERS[data_environment]
-        imp_module = import_module(f"msticpy.data.drivers.{mod_name}")
-        return getattr(imp_module, cls_name)
+        return CUSTOM_DRIVERS[data_environment]
     raise LookupError(f"Could not find suitable data provider for {data_environment}")
 
 
@@ -222,6 +220,8 @@ class QueryProvider(QueryProviderConnectionsMixin, QueryProviderUtilsMixin):
             if data_env != DataEnvironment.Unknown:
                 data_environment = data_env
                 environment_name: str = data_environment.name
+            elif data_environment in CUSTOM_DRIVERS:
+                environment_name = data_environment
             else:
                 base_path: Path = Path(__file__).parent.parent
                 for mod_info in iter_modules(
@@ -238,8 +238,8 @@ class QueryProvider(QueryProviderConnectionsMixin, QueryProviderUtilsMixin):
                     if isinstance(getattr(mod, "DATA_ENVIRONMENT", None), dict) and (
                         data_environment in mod.DATA_ENVIRONMENT
                     ):
-                        CUSTOM_DRIVERS[data_environment] = (
-                            mod_info.name,
+                        CUSTOM_DRIVERS[data_environment] = getattr(
+                            mod,
                             mod.DATA_ENVIRONMENT[data_environment],
                         )
                         return data_environment, data_environment

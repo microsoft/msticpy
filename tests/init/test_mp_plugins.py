@@ -21,6 +21,7 @@ from msticpy.data import drivers
 from msticpy.data.core.data_providers import QueryProvider
 from msticpy.data.drivers.driver_base import DriverBase
 from msticpy.init.mp_plugins import read_plugins
+from msticpy.data.core.data_providers import CUSTOM_DRIVERS
 
 from ..unit_test_lib import custom_mp_config, get_test_data_path
 
@@ -65,8 +66,8 @@ def test_load_plugins(load_plugins):
         )
     )
     for provider in ("CustomDataProvA", "SQLTestProvider", "SQLProdProvider"):
-        check.is_in(provider, drivers.CUSTOM_PROVIDERS)
-        check.is_true(issubclass(drivers.CUSTOM_PROVIDERS[provider], DriverBase))
+        check.is_in(provider, CUSTOM_DRIVERS)
+        check.is_true(issubclass(CUSTOM_DRIVERS[provider], DriverBase))
 
 
 def test_custom_data_provider(load_plugins):
