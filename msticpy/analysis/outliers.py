@@ -378,7 +378,7 @@ class RobustRandomCutForest:
         if x is None:
             logger.info("Using training data for predict()")
             scores = self._train_scores
-        elif x.shape == self._train_samples.shape:
+        elif np.array_equal(x, self._train_samples):
             scores = self._train_scores
         else:
             scores = self.decision_function(x)
