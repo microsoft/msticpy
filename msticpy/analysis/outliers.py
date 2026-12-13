@@ -322,7 +322,8 @@ class RobustRandomCutForest:
         scores = np.sum(tree_scores, axis=0) / self.num_trees
         return scores
 
-    def _process_tree(self, tree: rrcf.RCTree, x_sub: np.ndarray, batches: list) -> np.ndarray:
+    @staticmethod
+    def _process_tree(tree: rrcf.RCTree, x_sub: np.ndarray, batches: list) -> np.ndarray:
         """
         Process a single tree with batched operations.
 
