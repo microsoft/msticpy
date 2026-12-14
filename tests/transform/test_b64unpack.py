@@ -4,10 +4,15 @@
 # license information.
 # --------------------------------------------------------------------------
 """Base64unpack test class."""
+import base64
+import gzip
+import io
+import zipfile
 import unittest
 from os import path
 
 import pandas as pd
+import pytest
 
 from msticpy.transform import base64unpack as b64
 
@@ -93,6 +98,117 @@ class TestB64Unpack(unittest.TestCase):
 
         except FileNotFoundError as ex:
             self.fail(msg="Exception {}".format(str(ex)))
+
+
+_TWO_PAD_COMMAND = "powershell -command Get-Process | Out-File procs.txt"
+_ONE_PAD_COMMAND = "powershell -command Get-Service | Out-File svc.txt"
+_LINE_END_COMMAND = "powershell -command Get-ChildItem C:/Temp | Out-File temp.txt"
+_UNPADDED_COMMANDS = [_TWO_PAD_COMMAND, _ONE_PAD_COMMAND]
+
+
+def _unpadded(text):
+    encoded = base64.b64encode(text.encode()).decode()
+    assert encoded.endswith("=")
+    return encoded.rstrip("=")
+
+
+@pytest.mark.parametrize("text", _UNPADDED_COMMANDS)
+def test_unpack_decodes_unpadded_string(text):
+    _, result_df = b64.unpack(input_string=_unpadded(text))
+    assert result_df["decoded_string"].tolist() == [text]
+
+
+@pytest.mark.parametrize("text", _UNPADDED_COMMANDS)
+def test_unpack_decodes_unpadded_string_inside_command(text):
+    command = f"cmd /c echo {_unpadded(text)} | more"
+    result_str, result_df = b64.unpack(input_string=command)
+    assert result_df["decoded_string"].tolist() == [text]
+    assert result_str.startswith("cmd /c echo <decoded")
+    assert result_str.endswith("</decoded> | more")
+
+
+def test_unpack_decodes_unpadded_string_with_line_break():
+    encoded = _unpadded(_TWO_PAD_COMMAND)
+    _, result_df = b64.unpack(input_string=f"{encoded[:40]}\r\n{encoded[40:]}")
+    assert result_df["decoded_string"].tolist() == [_TWO_PAD_COMMAND]
+
+
+@pytest.mark.parametrize("prefix", ["", "x ", "xy ", "xyz "])
+def test_unpack_items_decodes_unpadded_string_at_line_end(prefix):
+    line = f"{prefix}{_unpadded(_LINE_END_COMMAND)}"
+    _, result_df = b64.unpack_items(input_string=line)
+    assert result_df["decoded_string"].tolist() == [_LINE_END_COMMAND]
+
+
+@pytest.mark.parametrize("prefix", ["a ", "ab ", "cmd /c "])
+def test_unpack_items_decodes_padded_string_at_line_end(prefix):
+    encoded = base64.b64encode(_LINE_END_COMMAND.encode()).decode()
+    _, result_df = b64.unpack_items(input_string=f"{prefix}{encoded}")
+    assert result_df["decoded_string"].tolist() == [_LINE_END_COMMAND]
+
+
+def test_unpack_df_decodes_unpadded_values():
+    input_df = pd.DataFrame({"cmd": [_unpadded(text) for text in _UNPADDED_COMMANDS]})
+    result_df = b64.unpack_df(data=input_df, column="cmd")
+    assert result_df["decoded_string"].tolist() == _UNPADDED_COMMANDS
+    assert result_df["src_index"].tolist() == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "reg query HKLM/SOFTWARE/Microsoft/Windows/CurrentVersion/Run/updater",
+        "az vm show --ids /subscriptions/0b6f3a2e-1c4d-4e5f-9a8b-7c6d5e4f3a2b/"
+        "resourceGroups/myResourceGroupName/providers/Microsoft.Compute/"
+        "virtualMachines/myVM",
+    ],
+)
+def test_unpack_leaves_unpadded_unknown_binary_alone(text):
+    result_str, result_df = b64.unpack(input_string=text)
+    assert result_str == text
+    assert result_df.empty
+
+
+def _gzip_payload():
+    return gzip.compress(_TWO_PAD_COMMAND.encode() * 4, mtime=0)
+
+
+def _zip_payload():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        info = zipfile.ZipInfo("cmd.txt", date_time=(2020, 1, 1, 0, 0, 0))
+        archive.writestr(info, _TWO_PAD_COMMAND * 4, zipfile.ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("payload", [_gzip_payload(), _zip_payload()], ids=["gz", "zip"])
+def test_unpack_skips_truncated_unpadded_archive(payload):
+    encoded = base64.b64encode(payload).decode()
+    truncated = next(
+        encoded[:end].rstrip("=")
+        for end in range(len(encoded) - 8, 40, -1)
+        if len(encoded[:end].rstrip("=")) % 4 in (2, 3)
+    )
+    result_str, result_df = b64.unpack(input_string=f"echo {truncated} | more")
+    assert result_str == f"echo {truncated} | more"
+    assert result_df.empty
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("QUJD", "QUJD"),
+        ("QUI", "QUI="),
+        ("QQ", "QQ=="),
+        ("QUI=", "QUI="),
+        ("QQ==", "QQ=="),
+        ("QQ=", "QQ=="),
+        ("QUJDR", "QUJDR"),
+        ("QU\r\nI", "QU\r\nI="),
+    ],
+)
+def test_b64_string_pad(value, expected):
+    assert b64._b64_string_pad(value) == expected
 
 
 if __name__ == "__main__":
