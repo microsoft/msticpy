@@ -271,6 +271,8 @@ class RobustRandomCutForest:
             self.forest.append(tree)
             for index, point in enumerate(x_sub):
                 tree.insert_point(point, index=index)
+            # CoDisp depends on the whole tree, so score after all points are in.
+            for index in range(len(x_sub)):
                 self._train_scores[index] += tree.codisp(index)
 
         self._train_scores /= self.num_trees
