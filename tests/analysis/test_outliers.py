@@ -61,3 +61,14 @@ def test_rrcf_predict_train_samples_uses_training_scores(monkeypatch):
     )
 
     np.testing.assert_array_equal(clf.predict(clf.get_train_samples()), expected)
+
+
+def test_rrcf_training_scores_cover_first_inserted_point():
+    """Training scores come from the finished trees, not the partly built ones."""
+    train = np.random.RandomState(1).normal(0, 1, (60, 2))
+    train[0] = [50.0, 50.0]  # row 0 is drawn first, so it is inserted first
+
+    clf, _, _ = identify_outliers_rrcf(train, train, contamination=0.01, num_trees=20)
+    np.testing.assert_array_equal(clf.get_train_samples()[0], [50.0, 50.0])
+
+    assert np.flatnonzero(clf.predict(None) == -1).tolist() == [0]
