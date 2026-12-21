@@ -453,12 +453,10 @@ def _unpack_data_series_dict(data, param: PlotParams):
         y_index += 1
 
         # calculate min/max time from this set
-        if min_time is None:
-            min_time = series_data[time_col].min()
-            max_time = series_data[time_col].max()
-        else:
-            min_time = min(min_time, series_data[time_col].min())
-            max_time = max(max_time, series_data[time_col].max())
+        series_min = series_data[time_col].min()
+        series_max = series_data[time_col].max()
+        min_time = series_min if min_time is None else min(min_time, series_min)
+        max_time = series_max if max_time is None else max(max_time, series_max)
 
     return tool_tip_columns, min_time, max_time
 
