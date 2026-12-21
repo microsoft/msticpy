@@ -68,9 +68,20 @@ jobs:
           cp ./tests/testdata/geolite/GeoLite2-City.mmdb ~/.msticpy
           touch ~/.msticpy/GeoLite2-City.mmdb
           cp -r ./tests/testdata/mordor/* ~/.msticpy/mordor
-          touch ~/.msticpy/mordor/mitre_tact_cache.pkl
-          touch ~/.msticpy/mordor/mitre_tech_cache.pkl
-          touch ~/.msticpy/mordor/mordor_cache.pkl
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          cache_folder = Path.home().joinpath(".msticpy", "mordor")
+          for filename in ("mitre_tact_cache.json", "mitre_tech_cache.json"):
+              cache_folder.joinpath(filename).touch()
+          metadata_path = cache_folder.joinpath("mordor_cache.json")
+          metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+          for item in metadata.values():
+              item["mp_last_updated"] = datetime.now(timezone.utc).isoformat()
+          metadata_path.write_text(json.dumps(metadata, indent=4), encoding="utf-8")
+          PY
       - name: Pytest
         env:
           MAXMIND_AUTH: ${{ secrets.MAXMIND_AUTH }}
@@ -83,7 +94,7 @@ jobs:
           pytest tests -n auto --junitxml=junit/test-${{ matrix.python-version }}-results.xml --cov=msticpy --cov-report=xml
         if: ${{ always() }}
       - name: Upload pytest test results
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pytest-results-${{ matrix.python-version }}
           path: junit/test-${{ matrix.python-version }}-results.xml
@@ -188,7 +199,7 @@ jobs:
           mypy --ignore-missing-imports --follow-imports=silent --show-column-numbers --show-error-end --show-error-context --disable-error-code annotation-unchecked --python-version ${{ matrix.python-version }} --junit-xml junit/mypy-test-${{ matrix.python-version }}-results.xml msticpy
         if: ${{ always() }}
       - name: Upload mypy test results
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Mypy results ${{ matrix.python-version }}
           path: junit/mypy-test-${{ matrix.python-version }}-results.xml
