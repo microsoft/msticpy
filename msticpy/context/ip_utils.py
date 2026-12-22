@@ -765,19 +765,17 @@ def _parse_asn_response(response: str) -> dict[str, Any]:
     """Parse ASN response into a dictionary."""
     response_output: dict[str, Any] = {}
     for item in response.split("\n"):
-        try:
-            key: str = item.split(":")[0].strip()
-            if key and key not in response_output:
-                try:
-                    response_output[key] = item.split(":")[1].strip()
-                except IndexError:
-                    continue
-            elif key in response_output:
-                if not isinstance(response_output[key], list):
-                    response_output[key] = [response_output[key]]
-                response_output[key].append(item.split(":")[1].strip())
-        except IndexError:
+        raw_key, separator, raw_value = item.partition(":")
+        key: str = raw_key.strip()
+        if not key or not separator:
             continue
+        value: str = raw_value.strip()
+        if key not in response_output:
+            response_output[key] = value
+        elif isinstance(response_output[key], list):
+            response_output[key].append(value)
+        else:
+            response_output[key] = [response_output[key], value]
     return response_output
 
 
@@ -811,8 +809,9 @@ def _parse_asn_details(response: str) -> dict[str, Any]:
 
 def _parse_asn_ranges(response: str) -> list[str]:
     """Parse ASN ranges response into a list."""
-    return [
-        item.split(":   ")[1].strip()
-        for item in response.split("\n")
-        if item.split(":   ")[0].strip() == "route"
-    ]
+    ranges: list[str] = []
+    for item in response.split("\n"):
+        key, separator, value = item.partition(":")
+        if separator and key.strip() == "route":
+            ranges.append(value.strip())
+    return ranges

@@ -547,6 +547,20 @@ def test_preprocess_observables(obs_type, obs, expected):
     check.equal(result.status, expected)
 
 
+_DEFANGED_URLS = [
+    ("hxxps://www[.]python[.]com/a", "https://www.python.com/a"),
+    ("HXXPS://www[.]python[.]com/a", "https://www.python.com/a"),
+    ("fxp://files[.]python[.]com/a", "ftp://files.python.com/a"),
+]
+
+
+@pytest.mark.parametrize("url, expected", _DEFANGED_URLS)
+def test_preprocess_defanged_url(url, expected):
+    result = preprocess_observable(url, ioc_type="url")
+    check.equal(result.status, "ok")
+    check.equal(result.observable, expected)
+
+
 _TEST_URLS = [
     (
         "https://me@www.microsoft.com:443/test1?testparam=x",

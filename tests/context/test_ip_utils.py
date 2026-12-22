@@ -17,6 +17,8 @@ import msticpy.init.mp_pandas_accessors  # noqa: F401
 from msticpy.context.ip_utils import (
     _create_net,
     _IpWhoIsResult,
+    _parse_asn_ranges,
+    _parse_asn_response,
     _whois_lookup,
     get_asn_details,
     get_asn_from_ip,
@@ -568,3 +570,64 @@ def test_create_net_event_dates_and_address():
     check.is_none(net["created"])
     check.is_none(net["updated"])
     check.is_none(net["address"])
+
+
+RADB_ASN_RESPONSE = (
+    "aut-num:        AS64500\n"
+    "as-name:        EXAMPLE-NET\n"
+    "descr:          Example Networks, see https://www.example.net/peering\n"
+    "descr:          Contact: noc@example.net\n"
+    "notify:         mailto:noc@example.net\n"
+    "changed:        noc@example.net 20200101\n"
+    "last-modified:  2023-08-01T12:34:56Z\n"
+    "source:         RADB\n"
+    "\n"
+    "% no colon in this comment line\n"
+)
+
+RADB_ROUTES_RESPONSE = (
+    "route:          192.0.2.0/24\n"
+    "origin:         AS64500\n"
+    "route:\t198.51.100.0/24\r\n"
+    "route: 203.0.113.0/24\n"
+    "route6:         2001:db8::/32\n"
+)
+
+
+def test_parse_asn_response_keeps_colons_in_values():
+    parsed = _parse_asn_response(RADB_ASN_RESPONSE)
+    check.equal(parsed["notify"], "mailto:noc@example.net")
+    check.equal(parsed["last-modified"], "2023-08-01T12:34:56Z")
+    check.equal(
+        parsed["descr"],
+        [
+            "Example Networks, see https://www.example.net/peering",
+            "Contact: noc@example.net",
+        ],
+    )
+    check.equal(parsed["source"], "RADB")
+    check.is_not_in("% no colon in this comment line", parsed)
+
+
+def test_parse_asn_ranges_accepts_any_whitespace():
+    check.equal(
+        _parse_asn_ranges(RADB_ROUTES_RESPONSE),
+        ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"],
+    )
+
+
+@patch("msticpy.context.ip_utils._asn_whois_query")
+def test_get_asn_details_from_radb_response(mock_asn_whois_query):
+    mock_asn_whois_query.side_effect = [RADB_ASN_RESPONSE, RADB_ROUTES_RESPONSE]
+    asn_details = get_asn_details("AS64500")
+    check.equal(asn_details["Autonomous Number"], "AS64500")
+    check.equal(asn_details["AS Name"], "EXAMPLE-NET")
+    check.equal(asn_details["Contact"], "mailto:noc@example.net")
+    check.equal(
+        asn_details["Description"][0],
+        "Example Networks, see https://www.example.net/peering",
+    )
+    check.equal(asn_details["Last Updated"], "noc@example.net 20200101")
+    check.equal(
+        asn_details["ranges"], ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"]
+    )
