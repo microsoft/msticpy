@@ -271,6 +271,8 @@ class RobustRandomCutForest:
             self.forest.append(tree)
             for index, point in enumerate(x_sub):
                 tree.insert_point(point, index=index)
+            # CoDisp depends on the whole tree, so score after all points are in.
+            for index in range(len(x_sub)):
                 self._train_scores[index] += tree.codisp(index)
 
         self._train_scores /= self.num_trees
@@ -322,7 +324,8 @@ class RobustRandomCutForest:
         scores = np.sum(tree_scores, axis=0) / self.num_trees
         return scores
 
-    def _process_tree(self, tree: rrcf.RCTree, x_sub: np.ndarray, batches: list) -> np.ndarray:
+    @staticmethod
+    def _process_tree(tree: rrcf.RCTree, x_sub: np.ndarray, batches: list) -> np.ndarray:
         """
         Process a single tree with batched operations.
 
@@ -378,7 +381,7 @@ class RobustRandomCutForest:
         if x is None:
             logger.info("Using training data for predict()")
             scores = self._train_scores
-        elif x.shape == self._train_samples.shape:
+        elif np.array_equal(x, self._train_samples):
             scores = self._train_scores
         else:
             scores = self.decision_function(x)
