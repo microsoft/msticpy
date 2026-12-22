@@ -77,6 +77,20 @@ def test_url(ioc_extract):
     _run_extract(ioc_extract, "url2", {"url": 1, "dns": 1, "ipv4": 1})
 
 
+@pytest.mark.parametrize(
+    "test_input",
+    [
+        "http://%65vil.com/x http://good.org/y",
+        "http://good.org/y http://%65vil.com/x",
+    ],
+)
+def test_url_encoded_host(test_input, ioc_extract):
+    """Test that URL-decoded hosts are found when the URL is not the first one."""
+    results = ioc_extract.extract(test_input)
+    check.is_in("http://evil.com/x", results["url"])
+    check.is_in("evil.com", results["dns"])
+
+
 def test_windows_path(ioc_extract):
     _run_extract(ioc_extract, "windows_path", {"windows_path": 3})
 
@@ -89,6 +103,38 @@ def test_hashes(ioc_extract):
     _run_extract(ioc_extract, "md5_hash", {"md5_hash": 3})
     _run_extract(ioc_extract, "sha1_hash", {"sha1_hash": 3})
     _run_extract(ioc_extract, "sha256_hash", {"sha256_hash": 3})
+
+
+_ADJ_HASHES = {
+    "md5_hash": ["00236a2ae558018ed13b5222ef1bd98" + str(i) for i in range(3)],
+    "sha1_hash": ["00236a2ae558018ed13b5222ef1bd9870000000" + str(i) for i in range(3)],
+    "sha256_hash": [
+        "00236a2ae558018ed13b5222ef1bd9870000000142424678904242467890123" + str(i)
+        for i in range(3)
+    ],
+}
+
+
+@pytest.mark.parametrize("sep", [" ", ",", ", "], ids=["space", "comma", "comma_sp"])
+@pytest.mark.parametrize("ioc_type", list(_ADJ_HASHES))
+def test_adjacent_hashes(ioc_extract, ioc_type, sep):
+    """Test hashes separated by a single character are all extracted."""
+    hashes = _ADJ_HASHES[ioc_type]
+    src = f"hashes: {sep.join(hashes)}"
+    results = ioc_extract.extract(src, ioc_types=[ioc_type])
+    check.equal(results[ioc_type], set(hashes))
+
+    data = pd.DataFrame({"input": [src]})
+    df_results = ioc_extract.extract(data=data, columns=["input"], ioc_types=[ioc_type])
+    check.equal(set(df_results["Observable"]), set(hashes))
+
+
+@pytest.mark.parametrize("padded", ['"{}"', "{},", "g{}"], ids=["quotes", "comma", "letter"])
+def test_validate_hash_exact(ioc_extract, padded):
+    """Test that validate accepts a hash only without surrounding characters."""
+    md5 = _ADJ_HASHES["md5_hash"][0]
+    check.is_true(ioc_extract.validate(md5, "md5_hash"))
+    check.is_false(ioc_extract.validate(padded.format(md5), "md5_hash"))
 
 
 def test_dns(ioc_extract):
