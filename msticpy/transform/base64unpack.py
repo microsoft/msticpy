@@ -368,7 +368,7 @@ def _decode_b64_string_recursive(
         b64_candidate = b64match.groupdict()["b64"]
         _debug_print_trace("regex found: ", b64_candidate)
         # if we already know that this string won't decode, skip
-        if (b64_candidate, GET_UTF16()) in _UNDECODABLE_STRINGS:
+        if (b64_candidate, GET_UTF16(None)) in _UNDECODABLE_STRINGS:
             match_pos = b64match.end()
             continue
 
@@ -407,7 +407,7 @@ def _decode_b64_string_recursive(
             # if the string didn't decode we'll have the same output as input
             # so add that to our set of undecodable strings (we need to track this
             # otherwise we will recurse infinitely)
-            _UNDECODABLE_STRINGS.add((b64_candidate, GET_UTF16()))
+            _UNDECODABLE_STRINGS.add((b64_candidate, GET_UTF16(None)))
             _debug_print_trace("new undecodable string")
             match_pos = b64match.end()
 
