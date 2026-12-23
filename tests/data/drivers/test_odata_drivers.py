@@ -5,6 +5,7 @@
 # --------------------------------------------------------------------------
 """Miscellaneous data provider driver tests."""
 import sys
+from datetime import datetime, timezone
 from unittest.mock import Mock, patch
 
 import pandas as pd
@@ -77,6 +78,23 @@ def test_MDE_driver(env, api, cloud: None):
     driver = qry_prov._query_provider
     check.is_instance(driver, MDATPDriver)
     check.greater_equal(len(qry_prov.list_queries()), 40)
+
+
+@pytest.mark.parametrize("family", ["MDE", "M365D"])
+def test_mde_file_events_for_host_query(family):
+    """Test list_file_events_for_host filters on the DeviceId column."""
+    with custom_mp_config(MP_PATH):
+        qry_prov = QueryProvider("MDE")
+    query = getattr(qry_prov, family).list_file_events_for_host(
+        "print",
+        host_name="host1",
+        device_id="0123456789abcdef",
+        start=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        end=datetime(2024, 1, 2, tzinfo=timezone.utc),
+    )
+    # KQL column names are case-sensitive and the table column is DeviceId
+    check.is_in('DeviceId == "0123456789abcdef"', query)
+    check.is_not_in("DeviceID", query)
 
 
 # Test helper functions for MDE tests

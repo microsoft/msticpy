@@ -118,6 +118,7 @@ Currently supported provider names are:
 - CrowdSec
 - AbuseIPDB
 - ScanMalware
+- VPNDetection
 - DarkEye
 
 .. code:: yaml
@@ -153,6 +154,9 @@ Currently supported provider names are:
       ScanMalware:
         Primary: True
         Provider: "ScanMalware"
+      VPNDetection:
+        Primary: True
+        Provider: "VPNDetection"
       DarkEye:
         Args:
           HIBRAuthKey: 1234567890
