@@ -25,6 +25,7 @@ Submodules
    msticpy.context.tiproviders.kql_base
    msticpy.context.tiproviders.mblookup
    msticpy.context.tiproviders.open_page_rank
+   msticpy.context.tiproviders.otilabs
    msticpy.context.tiproviders.pulsedive
    msticpy.context.tiproviders.result_severity
    msticpy.context.tiproviders.riskiq

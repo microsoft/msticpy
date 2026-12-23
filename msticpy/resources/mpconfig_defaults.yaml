@@ -110,6 +110,11 @@ TIProviders:
       AuthKey: *cred_key
     Primary: bool(default=False)
     Provider: "VPNDetection"
+  OTILabs:
+    Args:
+      AuthKey: *cred_key
+    Primary: bool(default=False)
+    Provider: "OTILabs"
   RiskIQ:
     Primary: bool(default=True)
     Provider: "RiskIQ"
