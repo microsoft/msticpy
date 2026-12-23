@@ -149,3 +149,46 @@ def test_collapse_dicts():
             "two": {"two_c": "d3_two_val"},
         },
     )
+
+
+_REFANG_CASES = [
+    ("hXXps://www[.]contoso[.]com/a", "url", "https://www.contoso.com/a"),
+    ("hxxps://www[.]contoso[.]com/a", "url", "https://www.contoso.com/a"),
+    ("HXXPS://www[.]contoso[.]com/a", "url", "https://www.contoso.com/a"),
+    ("hxxp://www[.]contoso[.]com", "url", "http://www.contoso.com"),
+    ("fxp://files[.]contoso[.]com/f", "url", "ftp://files.contoso.com/f"),
+    ("FXPS://files[.]contoso[.]com/f", "url", "ftps://files.contoso.com/f"),
+    ("sfxp://files[.]contoso[.]com/f", "url", "sftp://files.contoso.com/f"),
+    (
+        "https://www[.]contoso[.]com/?u=hxxp://evil[.]contoso[.]com",
+        "url",
+        "https://www.contoso.com/?u=http://evil.contoso.com",
+    ),
+    (
+        "https://www[.]contoso[.]com/hxxp-guide",
+        "url",
+        "https://www.contoso.com/hxxp-guide",
+    ),
+    ("user[AT]contoso[.]com", "email", "user@contoso.com"),
+    ("user[at]contoso[.]com", "email", "user@contoso.com"),
+    ("user[At]contoso[.]com", "email", "user@contoso.com"),
+    ("www[.]contoso[.]com", "dns", "www.contoso.com"),
+]
+
+
+@pytest.mark.parametrize("ioc, ioc_type, expected", _REFANG_CASES)
+def test_refang_ioc(ioc, ioc_type, expected):
+    check.equal(utils.refang_ioc(ioc, ioc_type), expected)
+
+
+@pytest.mark.parametrize(
+    "ioc, ioc_type",
+    [
+        ("https://www.contoso.com/http/ftp", "url"),
+        ("ftp://files.contoso.com/a", "url"),
+        ("user@contoso.com", "email"),
+        ("www.contoso.com", "dns"),
+    ],
+)
+def test_refang_ioc_reverses_defang_ioc(ioc, ioc_type):
+    check.equal(utils.refang_ioc(utils.defang_ioc(ioc, ioc_type), ioc_type), ioc)

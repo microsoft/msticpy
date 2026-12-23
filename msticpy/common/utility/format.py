@@ -121,6 +121,14 @@ def defang_ioc(ioc: str, ioc_type: str = None) -> str:
     return de_fanged.replace(".", "[.]")
 
 
+_DEFANGED_AT = re.compile(r"\[at\]", re.IGNORECASE)
+_DEFANGED_SCHEME = re.compile(r"(?:hxxp|s?fxp)s?://", re.IGNORECASE)
+
+
+def _refang_scheme(match: re.Match[str]) -> str:
+    return match[0].lower().replace("hxxp", "http").replace("fxp", "ftp")
+
+
 @export
 def refang_ioc(ioc: str, ioc_type: str = None) -> str:
     """
@@ -142,7 +150,8 @@ def refang_ioc(ioc: str, ioc_type: str = None) -> str:
     """
     re_fanged = ioc
     if ioc_type == "email":
-        re_fanged = re_fanged.replace("[AT]", "@")
+        re_fanged = _DEFANGED_AT.sub("@", re_fanged)
     elif ioc_type == "url":
+        re_fanged = _DEFANGED_SCHEME.sub(_refang_scheme, re_fanged)
         re_fanged = re_fanged.replace("hXXp", "http").replace("fXp", "ftp")
     return re_fanged.replace("[.]", ".")
