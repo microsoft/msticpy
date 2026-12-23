@@ -184,6 +184,7 @@ _TI_PROVIDER_TESTS = [
     TiTestCase("BinaryEdge"),
     TiTestCase("ScanMalware"),
     TiTestCase("VPNDetection"),
+    TiTestCase("IP2Location"),
 ]
 
 
@@ -259,6 +260,7 @@ def verify_result(result, ti_lookup):
                 "BinaryEdge",
                 "ScanMalware",
                 "VPNDetection",
+                "IP2Location",
             ],
         )
         check.is_not_none(lu_result["Ioc"])
@@ -309,6 +311,44 @@ def test_vpndetection_parse_results(ti_lookup):
 
     clean = {**raw, "is_vpn": False}
     _, severity, _ = ti_provider.parse_results({"Status": 200, "RawResult": clean})
+    check.equal(severity, ResultSeverity.information)
+
+
+def test_ip2location_auth_param(ti_lookup):
+    """Test IP2Location sends the key param only when AuthKey is configured."""
+    ti_provider = ti_lookup.loaded_providers["IP2Location"]
+    _, req = ti_provider._substitute_parms("8.8.8.8", "ipv4")
+    check.equal(req["url"], "https://api.ip2location.io/")
+    check.equal(req["params"]["ip"], "8.8.8.8")
+    check.is_not_in("key", req["params"])
+
+    ti_provider._request_params["AuthKey"] = "test-key"
+    try:
+        _, req = ti_provider._substitute_parms("2001:db8::1", "ipv6")
+    finally:
+        ti_provider._request_params["AuthKey"] = None
+    check.equal(req["params"]["ip"], "2001:db8::1")
+    check.equal(req["params"]["key"], "test-key")
+
+
+def test_ip2location_parse_results(ti_lookup):
+    """Test IP2Location flags proxies as a warning and clean IPs as information."""
+    ti_provider = ti_lookup.loaded_providers["IP2Location"]
+    raw = _PROVIDER_RESPONSES["https://api.ip2location.io"]["response"]
+    result, severity, details = ti_provider.parse_results({"Status": 200, "RawResult": raw})
+    check.is_true(result)
+    check.equal(severity, ResultSeverity.warning)
+    check.is_true(details["IsProxy"])
+    check.equal(details["CountryCode"], "US")
+    check.equal(details["ASN"], "15169")
+
+    clean = {**raw, "is_proxy": False}
+    _, severity, _ = ti_provider.parse_results({"Status": 200, "RawResult": clean})
+    check.equal(severity, ResultSeverity.information)
+
+    err_resp = {"error": {"error_code": 10001, "error_message": "Invalid IP address."}}
+    result, severity, _ = ti_provider.parse_results({"Status": 200, "RawResult": err_resp})
+    check.is_false(result)
     check.equal(severity, ResultSeverity.information)
 
 
@@ -821,6 +861,23 @@ _PROVIDER_RESPONSES = {
             "link": "https://viz.greynoise.io/ip/51.91.185.74",
             "last_seen": "2021-03-18",
             "message": "Success",
+        },
+    },
+    "https://api.ip2location.io": {
+        "ioc_param": "params.ip",
+        "response": {
+            "ip": "8.8.8.8",
+            "country_code": "US",
+            "country_name": "United States of America",
+            "region_name": "California",
+            "city_name": "Mountain View",
+            "latitude": 37.38605,
+            "longitude": -122.08385,
+            "zip_code": "94043",
+            "time_zone": "-08:00",
+            "asn": "15169",
+            "as": "Google LLC",
+            "is_proxy": True,
         },
     },
     "https://api.vpndetection.io": {
