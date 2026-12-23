@@ -146,6 +146,18 @@ def test_entity_graph_incident_shared_entities():
     assert len(shared_incident.Entities) == 5
 
 
+@pytest.mark.parametrize("alerts", [{}, {"Alerts": []}], ids=["missing", "empty"])
+def test_entity_graph_incident_no_alerts(alerts):
+    """Test entities are linked to an incident that has no alerts."""
+    no_alerts = {key: val for key, val in inc.items() if key != "Alerts"}
+    graph = EntityGraph(pd.DataFrame([{**no_alerts, **alerts}])).alertentity_graph
+
+    assert set(graph.neighbors("Incident: Sample Incident")) == {
+        "demo",
+        "CONTOSO\\auser",
+    }
+
+
 def test_entity_alert_graph():
     """Test graph creation with an alert."""
     graph = EntityGraph(alert)

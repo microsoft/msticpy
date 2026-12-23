@@ -406,7 +406,7 @@ def _convert_to_tz_aware_ts(date_string: str | None) -> datetime | None:
 def _dedupe_entities(alerts, ents) -> list:
     """Deduplicate incident and alert entities."""
     alert_entities = []
-    for alert in alerts:
+    for alert in alerts or ():
         if alert["Entities"]:
             alert_entities += [hash(ent) for ent in alert["Entities"]]
     return [ent for ent in ents if hash(ent) not in alert_entities]
