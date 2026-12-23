@@ -34,6 +34,7 @@ Features
    -  **AbuseIPDB**
    -  **ScanMalware**
    -  **VPNDetection**
+   -  **OTI Labs**
 
 -  Other pseudo-TI providers are also included:
 
@@ -290,6 +291,11 @@ fictitious - the format of the keys may differ from what is shown
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
+      OTILabs:
+        Args:
+          AuthKey: "your-otilabs-key"
+        Primary: True
+        Provider: "OTILabs"
 
 You need to tell `TILookup` to refresh its configuration.
 
@@ -312,7 +318,8 @@ of providers loaded.
   'CrowdSec - CrowdSec CTI Smoke Lookup. (primary)',
   'AbuseIPDB - AbuseIPDB Lookup. (primary)',
   'ScanMalware - ScanMalware Lookup. (primary)',
-  'VPNDetection - VPNDetection Lookup. (primary)']
+  'VPNDetection - VPNDetection Lookup. (primary)',
+  'OTILabs - OTI Labs Lookup. (primary)']
 
 .. warning:: Depending on the type of account that you
   have with a provider, they will typically impose a limit

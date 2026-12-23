@@ -259,6 +259,7 @@ def verify_result(result, ti_lookup):
                 "BinaryEdge",
                 "ScanMalware",
                 "VPNDetection",
+                "OTILabs",
             ],
         )
         check.is_not_none(lu_result["Ioc"])
@@ -310,6 +311,77 @@ def test_vpndetection_parse_results(ti_lookup):
     clean = {**raw, "is_vpn": False}
     _, severity, _ = ti_provider.parse_results({"Status": 200, "RawResult": clean})
     check.equal(severity, ResultSeverity.information)
+
+
+def test_otilabs_request(ti_lookup):
+    """Test OTI Labs sends the key in a header and never in the URL."""
+    ti_provider = ti_lookup.loaded_providers["OTILabs"]
+    saved_key = ti_provider._request_params["AuthKey"]
+    ti_provider._request_params["AuthKey"] = "test-key"
+    try:
+        _, req = ti_provider._substitute_parms("www.microsoft.com", "dns")
+    finally:
+        ti_provider._request_params["AuthKey"] = saved_key
+    check.equal(req["url"], "https://oti-labs.com/lookup/www.microsoft.com")
+    check.equal(req["headers"]["X-OTI-Key"], "test-key")
+
+
+def test_otilabs_lookup(ti_lookup):
+    """Test OTI Labs looks up domains and hostnames, and no other type."""
+    ti_provider = ti_lookup.loaded_providers["OTILabs"]
+    saved_session = ti_provider._httpx_client
+    ti_provider._httpx_client = RequestSession()
+    try:
+        for ioc, ioc_type, supported in (
+            ("microsoft.com", "dns", True),
+            ("www.microsoft.com", "hostname", True),
+            ("124.5.6.7", "ipv4", False),
+        ):
+            result = ti_lookup.lookup_ioc(
+                ioc=ioc,
+                ioc_type=ioc_type,
+                providers=["OTILabs"],
+                show_not_supported=True,
+            )
+            verify_result(result, ti_lookup)
+            check.equal(bool(result.iloc[0]["Result"]), supported)
+    finally:
+        ti_provider._httpx_client = saved_session
+
+
+def test_otilabs_parse_results(ti_lookup):
+    """Test OTI Labs warns about a new domain only."""
+    ti_provider = ti_lookup.loaded_providers["OTILabs"]
+    raw = _PROVIDER_RESPONSES["https://oti-labs.com"]["response"]
+
+    result, severity, details = ti_provider.parse_results({"Status": 200, "RawResult": raw})
+    check.is_true(result)
+    check.equal(severity, ResultSeverity.information)
+    check.equal(details["Registrar"], "MarkMonitor Inc.")
+    check.equal(details["IPAddresses"], ["192.0.2.1", "2001:db8::1"])
+    check.equal(details["DMARCPolicy"], "reject")
+    check.greater(details["AgeDays"], 10000)
+
+    created = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=3)
+    new = {**raw, "whois": {"created": created.isoformat()}}
+    _, severity, details = ti_provider.parse_results({"Status": 200, "RawResult": new})
+    check.equal(severity, ResultSeverity.warning)
+    check.equal(details["AgeDays"], 3)
+
+    no_date = {**raw, "whois": {"error": "no WHOIS data"}, "ssl": {"error": "no DNS records"}}
+    result, severity, details = ti_provider.parse_results({"Status": 200, "RawResult": no_date})
+    check.is_true(result)
+    check.equal(severity, ResultSeverity.information)
+    check.is_none(details["AgeDays"])
+
+    unregistered = {"registered": False, "whois": {"error": "not registered"}}
+    result, _, details = ti_provider.parse_results({"Status": 200, "RawResult": unregistered})
+    check.is_false(result)
+    check.equal(details, "Not registered.")
+
+    result, _, details = ti_provider.parse_results({"Status": 402, "RawResult": None})
+    check.is_false(result)
+    check.equal(details, "Not found.")
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
@@ -841,6 +913,24 @@ _PROVIDER_RESPONSES = {
                 "type": "hosting",
                 "prefix": "146.70.116.0/24",
             },
+        },
+    },
+    "https://oti-labs.com": {
+        "ioc_param": "url",
+        "response": {
+            "domain": "microsoft.com",
+            "report_url": "https://oti-labs.com/report/microsoft.com",
+            "registered": True,
+            "whois": {
+                "registrar": "MarkMonitor Inc.",
+                "created": "1991-05-02T04:00:00Z",
+                "expires": "2027-05-03T04:00:00Z",
+                "nameservers": ["NS1-39.AZURE-DNS.COM"],
+            },
+            "dns": {"A": ["192.0.2.1"], "AAAA": ["2001:db8::1"]},
+            "ssl": {"issuer": "CN=Example CA", "valid_to": "2027-05-01T00:00:00+00:00"},
+            "subdomains": {"count": 2},
+            "email_security": {"dmarc": {"present": True, "policy": "reject"}},
         },
     },
     "https://www.ipqualityscore.com": {

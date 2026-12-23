@@ -119,6 +119,7 @@ Currently supported provider names are:
 - AbuseIPDB
 - ScanMalware
 - VPNDetection
+- OTILabs
 
 .. code:: yaml
 
@@ -156,6 +157,11 @@ Currently supported provider names are:
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
+      OTILabs:
+        Args:
+          AuthKey: "your-otilabs-key"
+        Primary: True
+        Provider: "OTILabs"
 
 .. note:: You store values in the ``Args`` section as simple strings,
    as names of environment variables containing the value, or
