@@ -5,6 +5,7 @@
 # --------------------------------------------------------------------------
 """Base64unpack test class."""
 import base64
+import codecs
 import gzip
 import io
 import zipfile
@@ -209,6 +210,26 @@ def test_unpack_skips_truncated_unpadded_archive(payload):
 )
 def test_b64_string_pad(value, expected):
     assert b64._b64_string_pad(value) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "powershell -command Get-Process | Out-File procs.txt",
+        "powershell -command Get-Service | Out-File svcs.txt",
+    ],
+)
+def test_unpack_utf16_retry_decodes_unpadded_token(text):
+    raw = codecs.BOM_UTF16_LE + text.encode("utf-16-le")
+    encoded = base64.b64encode(raw).decode()
+    assert encoded.endswith("=")
+    token = encoded.rstrip("=")
+
+    result_str, _ = b64.unpack(input_string=token)
+    assert result_str == token
+
+    _, result_df = b64.unpack(input_string=token, utf16=True)
+    assert result_df["decoded_string"].tolist() == [text]
 
 
 if __name__ == "__main__":

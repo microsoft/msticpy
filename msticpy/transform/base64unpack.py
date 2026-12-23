@@ -95,7 +95,7 @@ _BASE64_REGEX_NG = "[A-Za-z0-9+/\\n\\r]{30,}={0,2}"
 # we use this to store a set of strings that match the B64 regex but
 # that we were unable to decode - so that we don't end up in an
 # infinite loop
-_UNDECODABLE_STRINGS: set[str] = set()
+_UNDECODABLE_STRINGS: set[tuple[str, bool]] = set()
 
 _ARCHIVE_ERRORS = (EOFError, OSError, zlib.error, zipfile.BadZipFile, tarfile.TarError)
 
@@ -368,7 +368,7 @@ def _decode_b64_string_recursive(
         b64_candidate = b64match.groupdict()["b64"]
         _debug_print_trace("regex found: ", b64_candidate)
         # if we already know that this string won't decode, skip
-        if b64_candidate in _UNDECODABLE_STRINGS:
+        if (b64_candidate, GET_UTF16()) in _UNDECODABLE_STRINGS:
             match_pos = b64match.end()
             continue
 
@@ -407,7 +407,7 @@ def _decode_b64_string_recursive(
             # if the string didn't decode we'll have the same output as input
             # so add that to our set of undecodable strings (we need to track this
             # otherwise we will recurse infinitely)
-            _UNDECODABLE_STRINGS.add(b64_candidate)
+            _UNDECODABLE_STRINGS.add((b64_candidate, GET_UTF16()))
             _debug_print_trace("new undecodable string")
             match_pos = b64match.end()
 
