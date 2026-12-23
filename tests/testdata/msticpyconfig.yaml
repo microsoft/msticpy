@@ -46,6 +46,9 @@ TIProviders:
   NetAPI:
     Primary: True
     Provider: "NetAPI"
+  VPNDetection:
+    Primary: True
+    Provider: "VPNDetection"
   AzureSentinel:
     Args:
       WorkspaceID: "a927809c-8142-43e1-96b3-4ad87cfe95a3"

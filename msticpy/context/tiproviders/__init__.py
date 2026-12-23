@@ -32,4 +32,5 @@ TI_PROVIDERS: dict[str, tuple[str, str]] = {
     "Cyberint": ("cyberint", "Cyberint"),
     "ScanMalware": ("scanmalware", "ScanMalware"),
     "NetAPI": ("netapi", "NetAPI"),
+    "VPNDetection": ("vpndetection", "VPNDetection"),
 }

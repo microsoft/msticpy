@@ -119,6 +119,7 @@ Currently supported provider names are:
 - AbuseIPDB
 - ScanMalware
 - NetAPI
+- VPNDetection
 
 .. code:: yaml
 
@@ -156,6 +157,9 @@ Currently supported provider names are:
       NetAPI:
         Primary: True
         Provider: "NetAPI"
+      VPNDetection:
+        Primary: True
+        Provider: "VPNDetection"
 
 .. note:: You store values in the ``Args`` section as simple strings,
    as names of environment variables containing the value, or

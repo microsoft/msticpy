@@ -17,6 +17,8 @@ is listed now, was listed in the past only, or was never listed. The ``rank``
 query subtype returns the position of a domain in the NetAPI Top 1M, a daily
 popularity ranking.
 
+For a URL only its host is sent, never the path or the query string.
+
 The API needs no key. Anonymous use is limited to 30 requests a minute and
 1,000 a day per IP address.
 
@@ -27,7 +29,9 @@ multiple observables.
 
 from __future__ import annotations
 
+import re
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 from typing_extensions import Self
 
@@ -40,6 +44,8 @@ __version__ = VERSION
 __author__ = "Slava Olesik"
 
 _HEADERS: dict[str, str] = {"User-Agent": "netapi-msticpy/1.0"}
+
+_URL_SCHEME: re.Pattern[str] = re.compile(r"(?:[a-z][a-z0-9+.-]*:)?//", re.IGNORECASE)
 
 _CHECK = APILookupParams(
     path="/api-json/",
@@ -58,8 +64,9 @@ class NetAPI(HttpTIProvider):
 
     _BASE_URL: ClassVar[str] = "https://netapi.com"
 
-    # The feed matches a hostname or a URL through its registered domain, so
-    # every name type uses the same query. Addresses have no popularity rank.
+    # The feed matches a hostname through its registered domain, so every name
+    # type uses the same query; a URL is reduced to its host before it is sent
+    # (_substitute_parms). Addresses have no popularity rank.
     _QUERIES: ClassVar[dict[str, APILookupParams]] = {
         "dns": _CHECK,
         "hostname": _CHECK,
@@ -69,6 +76,51 @@ class NetAPI(HttpTIProvider):
         "dns-rank": _RANK,
         "hostname-rank": _RANK,
     }
+
+    def _substitute_parms(
+        self: Self,
+        value: str,
+        value_type: str,
+        query_type: str | None = None,
+    ) -> tuple[str, dict[str, Any]]:
+        """
+        Create requests parameters collection, with a URL cut to its host.
+
+        Parameters
+        ----------
+        value : str
+            The value of the item being queried
+        value_type : str
+            The value type
+        query_type : str, optional
+            Specify the data subtype to be queried, by default None.
+
+        Returns
+        -------
+        tuple[str, dict[str, Any]]
+            HTTP method, dictionary of parameter keys/values
+
+        Raises
+        ------
+        LookupError
+            If the URL has no host.
+
+        """
+        if value_type == "url":
+            value = self._url_host(value)
+        return super()._substitute_parms(value, value_type, query_type)
+
+    @staticmethod
+    def _url_host(url: str) -> str:
+        """Return the host of the URL, without port, credentials, path and query."""
+        try:
+            host = urlsplit(url if _URL_SCHEME.match(url) else f"//{url}").hostname
+        except ValueError:
+            host = None
+        if not host:
+            err_msg = "The URL has no host to look up."
+            raise LookupError(err_msg)
+        return host
 
     def parse_results(self: Self, response: dict) -> tuple[bool, ResultSeverity, Any]:
         """

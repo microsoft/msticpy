@@ -162,12 +162,39 @@ def test_never_listed_is_a_negative_result():
     check.equal(row["Details"], "Not listed, now or in the past.")
 
 
-def test_url_is_sent_to_the_compromised_check():
-    """The API reduces a URL to its host itself."""
-    _, client = _lookup(_LISTED_NOW, "https://www.govsafebreakthrough.com/login", "url")
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        (
+            "https://www.govsafebreakthrough.com/login?user=jane@contoso.com#top",
+            "www.govsafebreakthrough.com",
+        ),
+        (
+            "http://user:secret@www.govsafebreakthrough.com:8080/a",
+            "www.govsafebreakthrough.com",
+        ),
+        (
+            "https://www.govsafebreakthrough.com?next=//contoso.com/",
+            "www.govsafebreakthrough.com",
+        ),
+        ("http://190.196.253.71/bin.sh", "190.196.253.71"),
+    ],
+)
+def test_only_the_host_of_a_url_is_sent(url, host):
+    """The path, the query string, the port and credentials stay local."""
+    row, client = _lookup(_LISTED_NOW, url, "url")
 
-    check.equal(client.requests[0]["params"]["method"], "compromised-check")
-    check.is_in("govsafebreakthrough.com", client.requests[0]["params"]["value"])
+    check.is_true(row["Result"])
+    check.equal(len(client.requests), 1)
+    check.equal(client.requests[0]["url"], "https://netapi.com/api-json/")
+    check.equal(client.requests[0]["params"], {"method": "compromised-check", "value": host})
+
+
+@pytest.mark.parametrize("url", ["", "https:///path?x=1", "http://[::1/path"])
+def test_url_without_a_host_is_not_sent(url):
+    """Nothing is sent when the host cannot be read."""
+    with pytest.raises(LookupError):
+        NetAPI()._substitute_parms(url, "url")
 
 
 @pytest.mark.parametrize("ioc_type", ["dns", "hostname"])

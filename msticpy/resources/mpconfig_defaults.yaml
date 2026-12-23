@@ -105,8 +105,14 @@ TIProviders:
     Primary: bool(default=True)
     Provider: "ScanMalware"
   NetAPI:
-    Primary: bool(default=True)
+    Primary: bool(default=False)
     Provider: "NetAPI"
+  VPNDetection:
+    Args:
+      # Leave AuthKey empty to use the API without a key, or set one for the proxy and hosting flags.
+      AuthKey: *cred_key
+    Primary: bool(default=False)
+    Provider: "VPNDetection"
   RiskIQ:
     Primary: bool(default=True)
     Provider: "RiskIQ"

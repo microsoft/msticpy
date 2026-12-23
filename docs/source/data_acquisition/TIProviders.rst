@@ -34,6 +34,7 @@ Features
    -  **AbuseIPDB**
    -  **ScanMalware**
    -  **NetAPI**
+   -  **VPNDetection**
 
 -  Other pseudo-TI providers are also included:
 
@@ -290,6 +291,9 @@ fictitious - the format of the keys may differ from what is shown
       NetAPI:
         Primary: True
         Provider: "NetAPI"
+      VPNDetection:
+        Primary: True
+        Provider: "VPNDetection"
 
 You need to tell `TILookup` to refresh its configuration.
 
@@ -312,7 +316,8 @@ of providers loaded.
   'CrowdSec - CrowdSec CTI Smoke Lookup. (primary)',
   'AbuseIPDB - AbuseIPDB Lookup. (primary)',
   'ScanMalware - ScanMalware Lookup. (primary)',
-  'NetAPI - NetAPI Lookup. (primary)']
+  'NetAPI - NetAPI Lookup. (primary)',
+  'VPNDetection - VPNDetection Lookup. (primary)']
 
 .. warning:: Depending on the type of account that you
   have with a provider, they will typically impose a limit
