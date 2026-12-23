@@ -267,6 +267,8 @@ class DarkEye(HttpTIProvider):
         "hostname": APILookupParams(path="/api/metadata/domain/{observable}"),
         "email": APILookupParams(path="/api/metadata/email/{observable}"),
     }
+    # Config `Args` that `Lookup` passes to this class, on top of the common ones.
+    _LEGAL_KWARGS: ClassVar[tuple[str, ...]] = ("HIBRAuthKey", "BreachHouseAuthKey")
 
     def __init__(
         self: Self,

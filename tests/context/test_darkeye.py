@@ -25,6 +25,7 @@ import respx
 
 from msticpy.common.exceptions import MsticpyConfigError
 from msticpy.config.mp_config_control import MpConfigControls, get_mpconfig_definitions
+from msticpy.context import lookup
 from msticpy.context.lookup_result import LookupStatus
 from msticpy.context.tilookup import TILookup
 from msticpy.context.tiproviders import darkeye
@@ -846,6 +847,31 @@ def test_loads_from_config_and_looks_up_through_tilookup(api):
     )
     check.equal(list(batch["Ioc"]), ["example.com"])
     ti_lookup.browse_results(batch, severities=["information", "warning", "high"])
+
+
+def test_key_names_only_reach_the_provider_that_declares_them(tmp_path):
+    """Another provider with the same `Args` still loads, and never gets the keys."""
+    config_path = tmp_path / "msticpyconfig.yaml"
+    config_path.write_text(
+        """
+TIProviders:
+  DarkEye:
+    Args: {HIBRAuthKey: "[PLACEHOLDER]", NotDeclared: "[PLACEHOLDER]"}
+    Primary: True
+    Provider: "DarkEye"
+  CrowdSec:
+    Args: {AuthKey: "[PLACEHOLDER]", HIBRAuthKey: "[PLACEHOLDER]"}
+    Primary: True
+    Provider: "CrowdSec"
+""",
+        encoding="utf-8",
+    )
+    with custom_mp_config(config_path):
+        ti_lookup = TILookup()
+
+    check.equal(ti_lookup.loaded_providers["DarkEye"]._hibr_key, "[PLACEHOLDER]")
+    check.is_in("CrowdSec", ti_lookup.loaded_providers)
+    check.is_true(set(DarkEye._LEGAL_KWARGS).isdisjoint(lookup._HTTP_PROVIDER_LEGAL_KWARGS))
 
 
 @pytest.mark.parametrize(

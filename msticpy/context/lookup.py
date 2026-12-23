@@ -54,15 +54,7 @@ __author__ = "Florian Bracq"
 
 logger: logging.Logger = logging.getLogger(__name__)
 
-_HTTP_PROVIDER_LEGAL_KWARGS: list[str] = [
-    "timeout",
-    "ApiID",
-    "AuthKey",
-    "Instance",
-    # DarkEye has one optional key for each of its two products
-    "HIBRAuthKey",
-    "BreachHouseAuthKey",
-]
+_HTTP_PROVIDER_LEGAL_KWARGS: list[str] = ["timeout", "ApiID", "AuthKey", "Instance"]
 
 
 class ProgressCounter:
@@ -802,11 +794,13 @@ class Lookup:
 
             # instantiate class sending args from settings to init
             try:
-                # filter out any args that are not valid for the provider
+                # filter out any args that are not valid for the provider;
+                # a provider class can declare extra ones in `_LEGAL_KWARGS`
+                legal_kwargs = set(_HTTP_PROVIDER_LEGAL_KWARGS) | set(
+                    getattr(provider_class, "_LEGAL_KWARGS", ())
+                )
                 provider_args = {
-                    key: value
-                    for key, value in settings.args.items()
-                    if key in _HTTP_PROVIDER_LEGAL_KWARGS
+                    key: value for key, value in settings.args.items() if key in legal_kwargs
                 }
                 provider_instance: Provider = provider_class(**(provider_args))
             except MsticpyConfigError as mp_ex:
