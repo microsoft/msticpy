@@ -119,6 +119,7 @@ Currently supported provider names are:
 - AbuseIPDB
 - ScanMalware
 - VPNDetection
+- IP2Location
 
 .. code:: yaml
 
@@ -156,6 +157,9 @@ Currently supported provider names are:
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
+      IP2Location:
+        Primary: True
+        Provider: "IP2Location"
 
 .. note:: You store values in the ``Args`` section as simple strings,
    as names of environment variables containing the value, or
