@@ -414,7 +414,7 @@ class QuerySource:
     def _parse_timedelta(time_range: str = "0") -> timedelta:
         """Parse time period string and return equivalent timedelta."""
         tr_regex = r"(?P<sign>[+\-]?)\s*(?P<value>[\d]+)\s*(?P<unit>(mon|[ywdhms]?))"
-        m_time = re.match(tr_regex, time_range, re.IGNORECASE)
+        m_time = re.match(tr_regex, time_range.strip(), re.IGNORECASE)
 
         if not m_time or "value" not in m_time.groupdict():
             return timedelta(0)

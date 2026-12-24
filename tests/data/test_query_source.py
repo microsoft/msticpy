@@ -277,6 +277,9 @@ def _get_query_start(query_source, start):
         ("-1d", {"days": -1}),
         ("-2w", {"weeks": -2}),
         ("-12h", {"hours": -12}),
+        (" -12h", {"hours": -12}),
+        ("-12h ", {"hours": -12}),
+        (" 7 ", {"days": 7}),
         ("- 2 hours", {"hours": -2}),
         ("+2h", {"hours": 2}),
         ("-30m", {"minutes": -30}),
@@ -301,6 +304,7 @@ def test_datetime_offsets(alerts_query, offset, delta):
     "offset, delta, midnight_of",
     [
         ("-1d@d", {"days": -1}, {}),
+        (" -1d@d ", {"days": -1}, {}),
         ("1w@d", {"weeks": 1, "days": 1}, {}),
         ("-1mon@mon", {"months": -1}, {"day": 1}),
         ("1mon@mon", {"months": 1}, {"day": 1, "months": 1}),
