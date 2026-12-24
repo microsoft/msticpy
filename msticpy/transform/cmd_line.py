@@ -19,7 +19,11 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import tarfile
+import zipfile
+import zlib
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -27,12 +31,22 @@ import pandas as pd
 from .._version import VERSION
 from ..common.exceptions import MsticpyException
 from ..common.utility import export
-from .base64unpack import unpack
+from .base64unpack import BASE64_REGEX_C, unpack
 
 __version__ = VERSION
 __author__ = "Pete Bryan"
 
 _DETECTIONS_DEF_DIR = "resources"
+
+_UNPACK_ERRORS = (
+    EOFError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    tarfile.TarError,
+    zipfile.BadZipFile,
+    zlib.error,
+)
 
 
 @export
@@ -46,6 +60,8 @@ def risky_cmd_line(
     Detect patterns of risky commands in syslog messages.
 
     Risky patterns are defined in a json format file.
+    Text that is Base64-encoded in a command is decoded and matched against
+    the same patterns.
 
     Parameters
     ----------
@@ -66,7 +82,9 @@ def risky_cmd_line(
     Returns
     -------
     risky actions: dict
-        A dictionary of commands that match a risky pattern
+        A dictionary of commands that match a risky pattern, keyed by the
+        TimeGenerated value of the event. Different risky commands with the
+        same TimeGenerated value are joined with newlines.
 
     Raises
     ------
@@ -83,35 +101,37 @@ def risky_cmd_line(
             .joinpath("cmd_line_rules.json")
         )
 
-    events[cmd_field] = events[cmd_field].replace("", np.nan)
-    activity = (
-        events[["TimeGenerated", cmd_field]].dropna().set_index("TimeGenerated").to_dict()
-    )
+    commands = events[["TimeGenerated", cmd_field]].dropna()
+    commands = commands[commands[cmd_field] != ""]
     with open(detection_rules, encoding="utf-8") as json_file:
         rules = json.load(json_file)
 
-    # Decode any Base64 encoded commands so we can match on them as well
-    b64_regex = re.compile(
-        "(?P<b64>(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|"
-        + "[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$)"
-    )
-    risky_actions = {}
-    detections = rules[log_type]
-    for detection in detections:
-        for date, message in activity[cmd_field].items():
-            if b64_regex.match(message):
-                b64match = b64_regex.search(message)
-                b64string = unpack(input_string=b64match[1])  # type: ignore
-                b64string = b64string[1]["decoded_string"].to_string()
-                if re.match(detection, message):
-                    risky_actions.update({date: message})
-                else:
-                    pass
-            elif re.match(detection, message):
-                risky_actions.update({date: message})
-            else:
-                pass
-    return risky_actions
+    detections = [re.compile(detection) for detection in rules[log_type]]
+    risky_commands: dict[Any, list[str]] = {}
+    for date, message in zip(commands["TimeGenerated"], commands[cmd_field], strict=True):
+        if any(detection.match(message) for detection in detections) or any(
+            detection.match(line)
+            for line in _decode_base64_lines(message)
+            for detection in detections
+        ):
+            risky_commands.setdefault(date, []).append(message)
+    return {
+        date: "\n".join(dict.fromkeys(messages)) for date, messages in risky_commands.items()
+    }
+
+
+def _decode_base64_lines(message: str) -> list[str]:
+    """Return the lines of any text that is Base64-encoded in `message`."""
+    lines: list[str] = []
+    for encoded in BASE64_REGEX_C.finditer(message):
+        try:
+            _, decoded = unpack(input_string=encoded["b64"])
+        except _UNPACK_ERRORS:
+            continue
+        for text in decoded["decoded_string"]:
+            if isinstance(text, str):
+                lines.extend(text.splitlines())
+    return lines
 
 
 @export
