@@ -33,6 +33,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.hashes import SHA1  # CodeQL [SM02167] Compatibility
 from dns.exception import DNSException
 from dns.resolver import Resolver
+from dns.reversename import from_address
 from IPython import display
 from ipywidgets import IntProgress
 from typing_extensions import Self
@@ -384,7 +385,11 @@ def ip_rev_resolve(ip_address: str) -> dict[str, Any]:
 
     """
     try:
-        return _resolve_resp_to_dict(_dns_resolve(ip_address, raise_on_no_answer=True))
+        result = _resolve_resp_to_dict(
+            _dns_resolve(from_address(ip_address), "PTR", raise_on_no_answer=True),
+        )
+        # Return the IP address, not the reverse name, so it matches the input.
+        return {**result, "qname": ip_address}
     except DNSException as err:
         return {
             "qname": ip_address,

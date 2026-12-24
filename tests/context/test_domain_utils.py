@@ -6,7 +6,10 @@
 """domain_utilities extract test class."""
 import ipaddress
 
+import dns.message
+import dns.resolver
 import pandas as pd
+import pytest
 import pytest_check as check
 
 from msticpy.context import domain_utils
@@ -64,3 +67,52 @@ def test_resolver_funcs():
     result = domain_utils.url_components("http://www.microsoft.com")
     check.equal(result["scheme"], "http")
     check.equal(result["host"], "www.microsoft.com")
+
+
+_PTR_RECORDS = {
+    "8.8.8.8.in-addr.arpa.": "dns.google.",
+    "1.1.1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.7.4.0.0.7.4.6.0.6.2.ip6.arpa.": (
+        "one.one.one.one."
+    ),
+}
+
+
+def _fake_dns_resolve(qname, rdtype="A", **_):
+    """Answer only PTR queries for the names in _PTR_RECORDS."""
+    if rdtype != "PTR" or str(qname) not in _PTR_RECORDS:
+        raise dns.resolver.NXDOMAIN
+    response = dns.message.from_text(
+        f"flags QR\n;QUESTION\n{qname} IN PTR\n"
+        f";ANSWER\n{qname} 300 IN PTR {_PTR_RECORDS[str(qname)]}"
+    )
+    query = response.question[0]
+    return dns.resolver.Answer(query.name, query.rdtype, query.rdclass, response)
+
+
+@pytest.mark.parametrize(
+    "ip_address, host_name",
+    [("8.8.8.8", "dns.google."), ("2606:4700:4700::1111", "one.one.one.one.")],
+)
+def test_ip_rev_resolve_host_name(monkeypatch, ip_address, host_name):
+    """Test that a reverse lookup returns the host name of the IP address."""
+    monkeypatch.setattr(domain_utils, "_dns_resolve", _fake_dns_resolve)
+
+    result = domain_utils.ip_rev_resolve(ip_address)
+    assert result["qname"] == ip_address
+    assert result["rdtype"] == "PTR"
+    assert result["rrset"] == [host_name]
+
+    result_df = domain_utils.ip_rev_resolve_df(ip_address)
+    assert result_df["rrset"].to_list() == [host_name]
+
+
+@pytest.mark.parametrize("ip_address", ["192.0.2.1", "not-an-ip"])
+def test_ip_rev_resolve_no_host_name(monkeypatch, ip_address):
+    """Test that an IP with no PTR record, or an invalid IP, returns the error."""
+    monkeypatch.setattr(domain_utils, "_dns_resolve", _fake_dns_resolve)
+
+    result = domain_utils.ip_rev_resolve(ip_address)
+    assert result["qname"] == ip_address
+    assert result["rdtype"] == "PTR"
+    assert result["response"]
+    assert "rrset" not in result
