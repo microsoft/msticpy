@@ -44,11 +44,15 @@ __author__ = "Ian Hellen"
 
 # Constants
 # Fields that we know are frequently encoded
-_ENCODED_PARAMS: dict[str, set[str]] = {
-    "EXECVE": {"a0", "a1", "a2", "a3", "arch"},
-    "PROCTITLE": {"proctitle"},
-    "USER_CMD": {"cmd"},
+_ENCODED_PARAMS: dict[str, re.Pattern[str]] = {
+    "EXECVE": re.compile(r"a\d+(\[\d+\])?|arch"),
+    "PROCTITLE": re.compile("proctitle"),
+    "USER_CMD": re.compile("cmd"),
 }
+
+# Arguments of a process. Long arguments are split into several
+# parts, e.g. a2_len=9000 a2[0]=... a2[1]=...
+_EXECVE_ARG = re.compile(r"a(?P<index>\d+)(\[\d+\])?")
 
 # USER_START message schema
 _USER_START: dict[str, str | None] = {
@@ -136,7 +140,7 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
             rec_dict: dict[str, str | None] = {}
             # Get our field mapping for encoded params for this
             # mssg_type (rec_key)
-            encoded_fields_map = _ENCODED_PARAMS.get(rec_key, None)
+            encoded_fields = _ENCODED_PARAMS.get(rec_key, None)
             for rec_item in rec_val:
                 # for each mssg item, split into k/v pair
                 rec_split = rec_item.split("=", maxsplit=1)
@@ -144,9 +148,9 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
                     rec_dict[rec_split[0]] = None
                     continue
                 if (
-                    not encoded_fields_map
+                    not encoded_fields
                     or rec_split[1].startswith('"')
-                    or rec_split[0] not in encoded_fields_map
+                    or not encoded_fields.fullmatch(rec_split[0])
                 ):
                     field_value = rec_split[1].strip('"')
                 else:
@@ -169,7 +173,11 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
                             type(rec_split[1]),
                         )
                 rec_dict[rec_split[0]] = field_value
-            event_dict[rec_key] = rec_dict
+            if rec_key == "EXECVE" and rec_key in event_dict:
+                # long command lines continue in further EXECVE messages
+                event_dict[rec_key].update(rec_dict)
+            else:
+                event_dict[rec_key] = rec_dict
 
     return event_dict
 
@@ -198,9 +206,7 @@ def _extract_event(message_dict: Mapping[str, Any]) -> tuple[str, Mapping[str, A
             _extract_mssg_value(mssg_type, message_dict, proc_create_dict)
 
             if mssg_type == "EXECVE":
-                args = int(proc_create_dict.get("argc", 1))
-                arg_strs = [proc_create_dict.get(f"a{arg_idx}", "") for arg_idx in range(args)]
-                proc_create_dict["cmdline"] = " ".join(arg_strs)
+                proc_create_dict["cmdline"] = _get_command_line(message_dict[mssg_type])
         return "SYSCALL_EXECVE", proc_create_dict
 
     event_dict: dict[str, Any] = {}
@@ -213,6 +219,30 @@ def _extract_event(message_dict: Mapping[str, Any]) -> tuple[str, Mapping[str, A
             # last one will overwrite the previous value
             event_dict.update(message_dict[mssg_type])
     return list(message_dict.keys())[0], event_dict
+
+
+def _get_command_line(execve_message: Mapping[str, str | None]) -> str:
+    """
+    Assemble the command line from the arguments in an EXECVE message.
+
+    Parameters
+    ----------
+    execve_message : Mapping[str, str | None]
+        The fields of the EXECVE message(s) of a process
+
+    Returns
+    -------
+    str
+        The arguments of the process, separated by spaces
+
+    """
+    args: dict[int, str] = {}
+    for field, value in execve_message.items():
+        arg_match = _EXECVE_ARG.fullmatch(field)
+        if arg_match:
+            index = int(arg_match["index"])
+            args[index] = args.get(index, "") + (value or "")
+    return " ".join(args[index] for index in sorted(args))
 
 
 def _extract_mssg_value(
@@ -238,7 +268,7 @@ def _extract_mssg_value(
     for fieldname, conv in _FIELD_DEFS[mssg_type].items():
         value = message_dict[mssg_type].get(fieldname, None)
         if not value:
-            return
+            continue
         if conv and conv == "int":
             value = int(value)
             if value == 4294967295:
