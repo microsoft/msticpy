@@ -322,7 +322,7 @@ class SentinelIncidentsMixin(SentinelBookmarksMixin):
             incident_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if response.status_code not in (200, 201):
@@ -419,7 +419,7 @@ class SentinelIncidentsMixin(SentinelBookmarksMixin):
             incident_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if not response.is_success:
@@ -453,7 +453,7 @@ class SentinelIncidentsMixin(SentinelBookmarksMixin):
                     relations_url,
                     headers=get_api_headers(self._token),
                     params=params,
-                    content=str(data),
+                    json=data,
                     timeout=get_http_timeout(),
                 )
         logger.info("Incident created.")
@@ -532,7 +532,7 @@ class SentinelIncidentsMixin(SentinelBookmarksMixin):
             comment_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if not response.is_success:
@@ -593,7 +593,7 @@ class SentinelIncidentsMixin(SentinelBookmarksMixin):
             bookmark_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if not response.is_success:

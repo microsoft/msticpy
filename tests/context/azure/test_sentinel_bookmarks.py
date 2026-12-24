@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Azure Sentinel unit tests."""
+import json
 import re
 
 import pandas as pd
@@ -80,3 +81,27 @@ def test_sent_bookmark_delete(sent_loader):
     """Test Sentinel bookmark deletion."""
     respx.delete(re.compile(r"https://management\.azure\.com/.*")).respond(200, json={})
     sent_loader.delete_bookmark("a55463ed-dce0-4ba4-83ca-6f6d0e5d5acf")
+
+
+@respx.mock
+def test_sent_bookmark_create_json_body(sent_loader):
+    """Test that the bookmark is sent as valid JSON."""
+    create = respx.put(re.compile(r"https://management\.azure\.com/.*")).respond(
+        200, json={}
+    )
+    # Includes a non-breaking space, which is common in copied text.
+    notes = 'Owner\'s "server"\u00a0- check'
+    sent_loader.create_bookmark(
+        name="Test Bookmark",
+        query="SecurityAlert | take 10",
+        notes=notes,
+        labels=["Label1"],
+    )
+    assert json.loads(create.calls[0].request.content) == {
+        "properties": {
+            "displayName": "Test Bookmark",
+            "query": "SecurityAlert | take 10",
+            "notes": notes,
+            "labels": ["Label1"],
+        }
+    }
