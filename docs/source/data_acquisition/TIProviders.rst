@@ -34,6 +34,7 @@ Features
    -  **AbuseIPDB**
    -  **ScanMalware**
    -  **VPNDetection**
+   -  **DarkEye** (HaveIBeenRansom and Breach House)
 
 -  Other pseudo-TI providers are also included:
 
@@ -290,6 +291,12 @@ fictitious - the format of the keys may differ from what is shown
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
+      DarkEye:
+        Args:
+          HIBRAuthKey: 1234567890
+          BreachHouseAuthKey: 1234567890
+        Primary: True
+        Provider: "DarkEye"
 
 You need to tell `TILookup` to refresh its configuration.
 
@@ -312,7 +319,8 @@ of providers loaded.
   'CrowdSec - CrowdSec CTI Smoke Lookup. (primary)',
   'AbuseIPDB - AbuseIPDB Lookup. (primary)',
   'ScanMalware - ScanMalware Lookup. (primary)',
-  'VPNDetection - VPNDetection Lookup. (primary)']
+  'VPNDetection - VPNDetection Lookup. (primary)',
+  'DarkEye - DarkEye Lookup (HaveIBeenRansom and Breach House). (primary)']
 
 .. warning:: Depending on the type of account that you
   have with a provider, they will typically impose a limit
