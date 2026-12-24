@@ -143,3 +143,54 @@ def test_auditd_cluster():
     clustered_procs = cluster_auditd_processes(proc_events, app=None)
     check.is_not_none(clustered_procs)
     check.equal(len(clustered_procs), 2)
+
+
+@pytest.mark.parametrize(
+    "execve_messages, cmdline",
+    [
+        # more than 3 arguments, the last one is hex-encoded
+        (['argc=5 a0="curl" a1="-s" a2="-d" a3="x=1" a4=612062'], "curl -s -d x=1 a b"),
+        # empty argument
+        (['argc=4 a0="sh" a1="" a2="-c" a3="id"'], "sh  -c id"),
+        # long argument in several parts and messages
+        (
+            [
+                'argc=4 a0="python" a1="-c" a2_len=8 a2[0]="AAAA"',
+                'a2[1]=42422042 a3="end"',
+            ],
+            "python -c AAAABB B end",
+        ),
+        # split before, within and after a multibyte character
+        (['argc=2 a0="echo" a1_len=10 a1[0]=636166', "a1[1]=C3A9"], "echo café"),
+        (['argc=2 a0="echo" a1_len=10 a1[0]=636166C3', "a1[1]=A9"], "echo café"),
+        (['argc=2 a0="echo" a1_len=10 a1[0]=636166C3A9', 'a1[1]="s"'], "echo cafés"),
+        # not UTF-8: stays in hex, in one part or in several ones
+        (['argc=2 a0="echo" a1=636166E9'], "echo 636166E9"),
+        (['argc=2 a0="echo" a1_len=8 a1[0]=636166', "a1[1]=E9"], "echo 636166E9"),
+    ],
+)
+def test_command_line_arguments(execve_messages, cmdline):
+    """Test that the command line has all arguments of the process."""
+    syscall = 'success=yes ppid=1200 pid=1201 auid=1000 uid=0 ses=2 exe="/usr/bin/x"'
+    messages = [{"SYSCALL": syscall.split(" ")}]
+    messages.extend({"EXECVE": message.split(" ")} for message in execve_messages)
+    data = pd.DataFrame({"AuditdMessage": [messages], "mssg_id": ["1551485408.500:41"]})
+
+    event = extract_events_to_df(data).iloc[0]
+
+    check.equal(event["cmdline"], cmdline)
+    check.equal(event["pid"], 1201)
+
+
+def test_command_line_sample_data():
+    """Test command lines against the PROCTITLE messages in the sample data."""
+    data = pd.read_csv(os.path.join(_TEST_DATA, "linux_events.csv"))
+    data["AuditdMessage"] = data["AuditdMessage"].apply(ast.literal_eval)
+    proc_events = get_event_subset(extract_events_to_df(data), "SYSCALL_EXECVE")
+    many_args = proc_events[proc_events["argc"] > 3]
+
+    check.greater(len(many_args), 0)
+    for _, event in many_args.iterrows():
+        # PROCTITLE has the first 128 characters of the command line
+        title = event["proctitle"].replace("\0", " ").rstrip()
+        check.is_true(event["cmdline"].startswith(title))
