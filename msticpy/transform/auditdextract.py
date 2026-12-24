@@ -17,6 +17,7 @@ line arguments into a single string). This is still a work-in-progress.
 from __future__ import annotations
 
 import codecs
+import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
@@ -44,7 +45,7 @@ __author__ = "Ian Hellen"
 # Constants
 # Raw audit record. The record starts with the name of the host (node)
 # if the logs of several hosts are collected in one place.
-_AUDIT_RECORD = (
+_AUDIT_RECORD = re.compile(
     r"(?:node=(?P<node>\S+)\s+)?type=(?P<mssg_type>\S+)\s+"
     r"msg=audit\((?P<mssg_id>[^)]+)\):\s*(?P<mssg>.*)"
 )
