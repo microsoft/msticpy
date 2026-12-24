@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Azure Sentinel unit tests."""
+import json
 import re
 
 import pandas as pd
@@ -161,3 +162,40 @@ def test_sent_analytics_delete(sent_loader):
         re.compile(r"https://management\.azure\.com/.*/alertRules/.*")
     ).respond(200)
     sent_loader.delete_analytic_rule("508f3c50-f6d3-45b3-8321-fb674afe3478")
+
+
+@respx.mock
+def test_sent_analytic_create_json_body(sent_loader):
+    """Test that analytic rules are sent as valid JSON."""
+    template = {
+        "name": "508f3c50-f6d3-45b3-8321-fb674afe3478",
+        "properties": {
+            "displayName": "Test Template",
+            "query": "SecurityAlert | take 10",
+            "queryFrequency": "PT1H",
+            "queryPeriod": "PT1H",
+            "severity": "Low",
+            "triggerOperator": "GreaterThan",
+            "triggerThreshold": 5,
+            "description": "Test Template",
+            "tactics": ["Persistence"],
+        },
+    }
+    create = respx.put(
+        re.compile(r"https://management\.azure\.com/.*/alertRules/.*")
+    ).respond(201, json=template)
+    respx.get(
+        re.compile(r"https://management\.azure\.com/.*/alertRuleTemplates")
+    ).respond(200, json={"value": [template]})
+
+    sent_loader.create_analytic_rule(name="Test Rule", query="SecurityAlert | take 10")
+    sent_loader.create_analytic_rule(template="Test Template")
+
+    from_details, from_template = [
+        json.loads(call.request.content) for call in create.calls
+    ]
+    assert from_details["kind"] == "Scheduled"
+    assert from_details["properties"]["displayName"] == "Test Rule"
+    assert from_details["properties"]["description"] is None
+    # The template values come from a DataFrame, so check the numeric value too.
+    assert from_template["properties"].items() >= template["properties"].items()
