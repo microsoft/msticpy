@@ -51,8 +51,11 @@ _TEST_DATA: Dict[str, Iterable] = {
         ("127.000.000.001", False),
         ("0.0.0.0", False),  # nosec
         ("10.1.23.456", True),
+        ("172.16.23.456", True),
+        ("172.31.23.456", True),
+        ("172.15.23.456", True),
+        ("172.32.23.456", True),
         ("17.16.23.456", True),
-        ("17.1.23.456", True),
         ("192.168.1.20", True),
         ("1.1.1.1", True),
     ],
@@ -128,10 +131,11 @@ def test_hash_ip(test_input, expected):
         return
     if test_input.startswith("10."):
         check.is_true(result.startswith("10."))
-    if test_input.startswith("17.16."):
-        check.is_true(result.startswith("17.16."))
-    if test_input.startswith("17.1."):
-        check.is_false(result.startswith("17.1."))
+    if test_input.startswith(("172.16.", "172.31.")):
+        check.equal(result.split(".")[:2], test_input.split(".")[:2])
+    if test_input.startswith(("172.15.", "172.32.", "17.16.")):
+        # not in the private range 172.16.0.0/12
+        check.not_equal(result.split(".")[:2], test_input.split(".")[:2])
     if test_input.startswith("192.168"):
         check.is_true(result.startswith("192.168"))
     if test_input == "1.1.1.1":
