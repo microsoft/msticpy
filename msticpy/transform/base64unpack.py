@@ -34,6 +34,7 @@ import io
 import re
 import tarfile
 import zipfile
+import zlib
 from collections import namedtuple
 from collections.abc import Callable, Iterable
 
@@ -94,7 +95,9 @@ _BASE64_REGEX_NG = "[A-Za-z0-9+/\\n\\r]{30,}={0,2}"
 # we use this to store a set of strings that match the B64 regex but
 # that we were unable to decode - so that we don't end up in an
 # infinite loop
-_UNDECODABLE_STRINGS: set[str] = set()
+_UNDECODABLE_STRINGS: set[tuple[str, bool]] = set()
+
+_ARCHIVE_ERRORS = (EOFError, OSError, zlib.error, zipfile.BadZipFile, tarfile.TarError)
 
 # When True prints see more verbose execution
 # (set from 'trace' parameter to unpack_items)
@@ -211,7 +214,6 @@ def unpack_items(
     GET_UTF16(utf16)
 
     if input_string is not None:
-        input_string = _b64_string_pad(input_string)
         return _decode_b64_string_recursive(input_string)
     if data is not None:
         if not column:
@@ -366,7 +368,7 @@ def _decode_b64_string_recursive(
         b64_candidate = b64match.groupdict()["b64"]
         _debug_print_trace("regex found: ", b64_candidate)
         # if we already know that this string won't decode, skip
-        if b64_candidate in _UNDECODABLE_STRINGS:
+        if (b64_candidate, GET_UTF16(None)) in _UNDECODABLE_STRINGS:
             match_pos = b64match.end()
             continue
 
@@ -405,7 +407,7 @@ def _decode_b64_string_recursive(
             # if the string didn't decode we'll have the same output as input
             # so add that to our set of undecodable strings (we need to track this
             # otherwise we will recurse infinitely)
-            _UNDECODABLE_STRINGS.add(b64_candidate)
+            _UNDECODABLE_STRINGS.add((b64_candidate, GET_UTF16(None)))
             _debug_print_trace("new undecodable string")
             match_pos = b64match.end()
 
@@ -638,8 +640,17 @@ def _decode_b64_binary(
         file_type = f_type
 
     try:
-        decoded_bytes = base64.b64decode(input_string)
-        return _unpack_and_hash_b64_binary(decoded_bytes, file_type)
+        padded_string = _b64_string_pad(input_string)
+        decoded_bytes = base64.b64decode(padded_string)
+        try:
+            output_files = _unpack_and_hash_b64_binary(decoded_bytes, file_type)
+        except _ARCHIVE_ERRORS:
+            if padded_string == input_string:
+                raise
+            return None
+        if padded_string != input_string and _is_unknown_binary(output_files):
+            return None
+        return output_files
     except binascii.Error:
         # we couldn't decode
         _debug_print_trace("Binascii exception - trying to decode string")
@@ -835,13 +846,21 @@ def _binary_to_bytesio(binary: bytes | io.BytesIO) -> memoryview:
     return io.BytesIO(binary).getbuffer()
 
 
-def _b64_string_pad(string: str) -> str:
-    if len(string) % 4 == 0:
-        return string
+def _is_unknown_binary(output_files: dict[str, BinaryRecord] | None) -> bool:
+    if not output_files:
+        return False
+    return all(
+        record.encoding_type == "binary" and not record.file_type
+        for record in output_files.values()
+    )
 
-    string = string.rstrip("=")
-    padding = 4 - (len(string) % 4)
-    return f"{string}{'A' * padding}"
+
+def _b64_string_pad(string: str) -> str:
+    unpadded = string.rstrip("=")
+    remainder = len(re.sub(r"[\r\n]", "", unpadded)) % 4
+    if remainder < 2:
+        return string
+    return f"{unpadded}{'=' * (4 - remainder)}"
 
 
 # pylint: disable=trailing-newlines
