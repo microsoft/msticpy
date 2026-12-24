@@ -5,6 +5,7 @@
 # --------------------------------------------------------------------------
 """datq query test class."""
 import os
+import re
 import unittest
 import warnings
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from typing import Any, Optional, Tuple, Union
 import pandas as pd
 import pytest
 import pytest_check as check
+from dateutil.relativedelta import relativedelta
 
 from msticpy.data.core.data_providers import DriverBase, QueryProvider
 from msticpy.data.core.query_source import QuerySource
@@ -250,3 +252,83 @@ def test_cust_formatters_splunk():
     query = q_src.create_query(formatters=splunk_fmt, start=test_start, end=test_end)
     check.is_in('timeformat="%Y-%m-%d %H:%M:%S.%6N"', query)
     check.is_in(f'earliest="{check_dt_str}"', query)
+
+
+@pytest.fixture(name="alerts_query", scope="module")
+def fixture_alerts_query():
+    """Return a query with `start` and `end` parameters."""
+    driver = UTDataDriver()
+    driver.connect("testuri")
+    provider = QueryProvider(data_environment="LogAnalytics", driver=driver)
+    return provider.query_store.data_families["SecurityAlert"]["list_alerts"]
+
+
+def _get_query_start(query_source, start):
+    """Return the start time in the text of the query."""
+    query = query_source.create_query(start=start, end=datetime.now(tz=timezone.utc))
+    return pd.Timestamp(re.search(r"datetime\((.+?)\)", query).group(1))
+
+
+@pytest.mark.parametrize(
+    "offset, delta",
+    [
+        (-7, {"days": -7}),
+        ("-7", {"days": -7}),
+        ("-1d", {"days": -1}),
+        ("-2w", {"weeks": -2}),
+        ("-12h", {"hours": -12}),
+        ("- 2 hours", {"hours": -2}),
+        ("+2h", {"hours": 2}),
+        ("-30m", {"minutes": -30}),
+        ("-30 minutes", {"minutes": -30}),
+        ("-45s", {"seconds": -45}),
+        ("-1mon", {"months": -1}),
+        ("-2 months", {"months": -2}),
+        ("-1y", {"years": -1}),
+    ],
+)
+def test_datetime_offsets(alerts_query, offset, delta):
+    """Test that offsets are relative to the current time."""
+    before = datetime.now(tz=timezone.utc) + relativedelta(**delta)
+    start = _get_query_start(alerts_query, offset)
+    after = datetime.now(tz=timezone.utc) + relativedelta(**delta)
+
+    check.greater_equal(start, before)
+    check.less_equal(start, after)
+
+
+@pytest.mark.parametrize(
+    "offset, delta, midnight_of",
+    [
+        ("-1d@d", {"days": -1}, {}),
+        ("1w@d", {"weeks": 1, "days": 1}, {}),
+        ("-1mon@mon", {"months": -1}, {"day": 1}),
+        ("1mon@mon", {"months": 1}, {"day": 1, "months": 1}),
+        ("-10d@mon", {"days": -10}, {"day": 1}),
+        ("-1y@y", {"years": -1}, {"month": 1, "day": 1}),
+    ],
+)
+def test_datetime_offsets_rounded(alerts_query, offset, delta, midnight_of):
+    """Test that offsets are rounded to the start of the day, month or year."""
+    start = _get_query_start(alerts_query, offset)
+
+    expected = datetime.now(tz=timezone.utc) + relativedelta(**delta)
+    expected += relativedelta(hour=0, minute=0, second=0, microsecond=0, **midnight_of)
+    check.equal(start, expected)
+
+
+@pytest.mark.parametrize(
+    "date_string, expected",
+    [
+        ("2026-12-01", "2026-12-01"),
+        ("2026-12-01 10:30:00", "2026-12-01 10:30"),
+        ("2026-12-01T10:30:00-05:00", "2026-12-01 15:30"),
+        ("5 Sep 2026", "2026-09-05"),
+        ("1 March 2026", "2026-03-01"),
+    ],
+)
+def test_datetime_strings(alerts_query, date_string, expected):
+    """Test that date strings are not taken for offsets."""
+    start = _get_query_start(alerts_query, date_string)
+
+    check.equal(start, pd.Timestamp(expected, tz="UTC"))

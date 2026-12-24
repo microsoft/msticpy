@@ -47,6 +47,13 @@ RD_UNIT_MAP = {
     "s": "seconds",
 }
 
+# Offset from the current time with a sign, e.g. "-7", "-12h" or "+2 weeks"
+_SIGNED_OFFSET = re.compile(
+    r"\s*[+-]\s*\d+\s*"
+    r"(y|years?|mon|months?|w|weeks?|d|days?|h|hours?|m|min|minutes?|s|sec|seconds?)?\s*",
+    re.IGNORECASE,
+)
+
 
 # pylint: disable=too-many-instance-attributes
 class QuerySource:
@@ -301,6 +308,9 @@ class QuerySource:
             return datetime.now(tz=timezone.utc) + timedelta(
                 param_value  # type: ignore
             )
+        if _SIGNED_OFFSET.fullmatch(str(param_value)):
+            # dateutil parser ignores the sign: it reads "-2h" as 02:00
+            return self._calc_timeoffset(str(param_value))
         try:
             # If this is a simple integer we want to catch it before sending
             # it to dateutil parser since this does the wrong thing with it.
@@ -314,6 +324,32 @@ class QuerySource:
         except ParserError:
             # If none of these, assume a time delta
             return self._calc_timeoffset(str(param_value))
+
+    def convert_datetime_params(self, param_dict: dict[str, Any]) -> dict[str, Any]:
+        """
+        Return `param_dict` with all datetime parameters converted to datetimes.
+
+        Parameters
+        ----------
+        param_dict : dict[str, Any]
+            The names and values of the query parameters. Datetime
+            parameters can be datetimes, datetime strings or offsets
+            from the current time.
+
+        Returns
+        -------
+        dict[str, Any]
+            The names and converted values of the query parameters.
+
+        """
+        return {
+            name: (
+                self._convert_datetime(value)
+                if self.params.get(name, {}).get("type") == "datetime"
+                else value
+            )
+            for name, value in param_dict.items()
+        }
 
     def resolve_param_aliases(self, param_dict: dict[str, Any]) -> dict[str, Any]:
         """Try to resolve any parameters in `param_dict` that are aliases."""
@@ -360,12 +396,12 @@ class QuerySource:
             datetime_units.remove("w")
             for dt_part, period in enumerate(datetime_units):
                 if round_item:
-                    rounded_dt[dt_part] = 0
-                if rounding.startswith(period):
-                    # once we match the period, set all subsequent values
-                    # to zero
+                    # months and days start at 1
+                    rounded_dt[dt_part] = 1 if period in ("mon", "d") else 0
+                elif rounding.startswith(period):
+                    # once we match the period, reset all subsequent values
                     round_item = period
-            result_date = datetime(*rounded_dt)  # type: ignore
+            result_date = datetime(*rounded_dt, tzinfo=timezone.utc)  # type: ignore
             if not round_down:
                 # Use dateutil relativedelta to add one to whatever rounding
                 # unit was specified
@@ -377,7 +413,7 @@ class QuerySource:
     @staticmethod
     def _parse_timedelta(time_range: str = "0") -> timedelta:
         """Parse time period string and return equivalent timedelta."""
-        tr_regex = r"(?P<sign>[+\-]?)\s*(?P<value>[\d]+)\s*(?P<unit>([ywdhms]?|mon))"
+        tr_regex = r"(?P<sign>[+\-]?)\s*(?P<value>[\d]+)\s*(?P<unit>(mon|[ywdhms]?))"
         m_time = re.match(tr_regex, time_range, re.IGNORECASE)
 
         if not m_time or "value" not in m_time.groupdict():
