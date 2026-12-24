@@ -107,11 +107,12 @@ class TestAuditdExtract(unittest.TestCase):
         input_file = os.path.join(_TEST_DATA, "auditd_log.txt")
         parsed_events = read_from_file(input_file)
         self.assertIsNotNone(parsed_events)
-        self.assertEqual(parsed_events.shape, (381, 97))
+        self.assertEqual(parsed_events.shape, (938, 51))
+        self.assertTrue(parsed_events["mssg_id"].is_unique)
 
         proc_events = get_event_subset(parsed_events, event_type="SYSCALL_EXECVE")
         self.assertIsNotNone(proc_events)
-        self.assertEqual(proc_events.shape, (78, 20))
+        self.assertEqual(proc_events.shape, (146, 20))
 
     def test_auditd_utils(self):
         input_file = os.path.join(_TEST_DATA, "linux_events.csv")
@@ -127,6 +128,80 @@ class TestAuditdExtract(unittest.TestCase):
         pt_summary = get_summary_info(proc_tree)
         self.assertGreaterEqual(len(proc_tree), 85)
         self.assertEqual(pt_summary["LargestTreeDepth"], 5)
+
+
+# Two processes that started in the same millisecond
+_PROC_RECORDS = [
+    "type=SYSCALL msg=audit(1551485408.500:41): arch=c000003e syscall=59 success=yes"
+    ' ppid=1200 pid=1201 auid=1000 uid=0 gid=0 euid=0 egid=0 ses=2 exe="/usr/bin/curl"',
+    'type=EXECVE msg=audit(1551485408.500:41): argc=2 a0="curl" a1="http://example.com"',
+    "type=SYSCALL msg=audit(1551485408.500:42): arch=c000003e syscall=59 success=yes"
+    ' ppid=1200 pid=1202 auid=1000 uid=0 gid=0 euid=0 egid=0 ses=2 exe="/usr/bin/id"',
+    'type=EXECVE msg=audit(1551485408.500:42): argc=1 a0="id"',
+]
+_SELINUX_RECORD = (
+    "type=AVC msg=audit(1226874073.147:96): avc:  denied  { getattr } for  pid=2465"
+    ' comm="httpd" path="/var/www/html/file1" dev=dm-0 ino=284133'
+    " scontext=unconfined_u:system_r:httpd_t:s0"
+    " tcontext=unconfined_u:object_r:samba_share_t:s0 tclass=file"
+)
+
+
+def _read_records(tmp_path, records):
+    """Return the events that `read_from_file` finds in a log with `records`."""
+    log_file = tmp_path / "audit.log"
+    log_file.write_text("\n".join(records) + "\n", encoding="utf-8")
+    return read_from_file(str(log_file))
+
+
+def test_read_from_file_same_time(tmp_path):
+    """Test that events with the same time stamp are not merged."""
+    events = _read_records(tmp_path, _PROC_RECORDS)
+
+    check.equal(events["EventType"].to_list(), ["SYSCALL_EXECVE"] * 2)
+    check.equal(events["mssg_id"].to_list(), ["1551485408.500:41", "1551485408.500:42"])
+    check.equal(events["pid"].to_list(), [1201, 1202])
+    check.equal(events["cmdline"].to_list(), ["curl http://example.com", "id"])
+    check.equal(events["TimeGenerated"].nunique(), 1)
+
+
+def test_read_from_file_text_with_colons(tmp_path):
+    """Test that the text of a record is not cut off at the next colon."""
+    event = _read_records(tmp_path, [_SELINUX_RECORD]).iloc[0]
+
+    check.equal(event["EventType"], "AVC")
+    check.equal(event["pid"], "2465")
+    check.equal(event["path"], "/var/www/html/file1")
+    check.equal(event["tcontext"], "unconfined_u:object_r:samba_share_t:s0")
+
+
+def test_read_from_file_nodes_and_other_lines(tmp_path):
+    """Test records with the name of the host and lines that are not records."""
+    records = [
+        *(f"node=web01 {record}" for record in _PROC_RECORDS),
+        "----",
+        *(f"node=web02 {record}" for record in _PROC_RECORDS[:2]),
+    ]
+    events = _read_records(tmp_path, records)
+
+    check.equal(events["Computer"].to_list(), ["web01", "web02", "web01"])
+    check.equal(events["pid"].to_list(), [1201, 1201, 1202])
+
+
+def test_extract_events_raw_records():
+    """Test extracting events from a DataFrame with one raw record per row."""
+    data = pd.DataFrame(
+        {"Computer": "web01", "RawData": [*_PROC_RECORDS, _SELINUX_RECORD]},
+        index=range(5, 10),
+    )
+    original = data.copy()
+
+    events = extract_events_to_df(data, input_column="RawData")
+
+    check.equal(events["EventType"].to_list(), ["AVC", "SYSCALL_EXECVE", "SYSCALL_EXECVE"])
+    check.equal(events["Computer"].to_list(), ["web01"] * 3)
+    check.equal(events["cmdline"].to_list()[1:], ["curl http://example.com", "id"])
+    pd.testing.assert_frame_equal(data, original)
 
 
 @pytest.mark.skipif(not _CLUSTER_OK, reason="Partial install of msticpy")

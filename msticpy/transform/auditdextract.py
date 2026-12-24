@@ -17,7 +17,6 @@ line arguments into a single string). This is still a work-in-progress.
 from __future__ import annotations
 
 import codecs
-import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
@@ -43,6 +42,13 @@ __version__ = VERSION
 __author__ = "Ian Hellen"
 
 # Constants
+# Raw audit record. The record starts with the name of the host (node)
+# if the logs of several hosts are collected in one place.
+_AUDIT_RECORD = (
+    r"(?:node=(?P<node>\S+)\s+)?type=(?P<mssg_type>\S+)\s+"
+    r"msg=audit\((?P<mssg_id>[^)]+)\):\s*(?P<mssg>.*)"
+)
+
 # Fields that we know are frequently encoded
 _ENCODED_PARAMS: dict[str, set[str]] = {
     "EXECVE": {"a0", "a1", "a2", "a3", "arch"},
@@ -283,7 +289,7 @@ def extract_events_to_df(
     ----------
     data : pd.DataFrame
         The input dataframe with raw auditd data in
-        a single string column
+        a single string column (one audit record per row)
     input_column : str, optional
         the input column name (the default is 'AuditdMessage')
     event_type : str, optional
@@ -301,13 +307,10 @@ def extract_events_to_df(
         print(f"Unpacking auditd messages for {len(data)} events...")
 
     start_time = datetime.now(timezone.utc)
-    # If the provided table has auditd messages as a string format and
-    # extract key elements.
-    if isinstance(data[input_column].head(1)[0], str):
-        data["mssg_id"] = data.apply(lambda x: _extract_timestamp(x[input_column]), axis=1)
-        data[input_column] = data.apply(
-            lambda x: _parse_audit_message(x[input_column]), axis=1
-        )
+    # If the provided table has auditd messages as a string format
+    # combine the messages into events.
+    if isinstance(data[input_column].iloc[0], str):
+        data = _combine_audit_records(data, input_column)
 
     # Our first pandas expression does most of the work - unpacking the
     # column contents, then extracting these into a two columns
@@ -425,76 +428,57 @@ def read_from_file(
     """
     # read in the file using pd.read_csv()
     df_raw: pd.DataFrame = pd.read_csv(
-        filepath, sep=dummy_sep, names=["raw_data"], skip_blank_lines=True
+        filepath, sep=dummy_sep, names=["AuditdMessage"], skip_blank_lines=True
     )
-
-    # extract message ID into separate column
-    df_raw["mssg_id"] = df_raw.apply(lambda x: _extract_timestamp(x["raw_data"]), axis=1)
-    # pylint: disable=unsupported-assignment-operation, no-member
-    # Pack message type and content into a dictionary:
-    # {'mssg_type: ['item1=x, item2=y....]}
-    df_raw["AuditdMessage"] = df_raw.apply(
-        lambda x: _parse_audit_message(x["raw_data"]), axis=1
-    )
-
-    # Group the data by message id string and concatenate the message content
-    # dictionaries in a list.
-    df_grouped_cols = df_raw.groupby(["mssg_id"]).agg({"AuditdMessage": list}).reset_index()
-    # pylint: enable=unsupported-assignment-operation, no-member
 
     # pass this DataFrame to the event extractor.
     return extract_events_to_df(
-        data=df_grouped_cols,
+        data=df_raw,
         input_column="AuditdMessage",
         event_type=event_type,
         verbose=verbose,
     )
 
 
-def _parse_audit_message(audit_str: str) -> dict[str, list[str]]:
+def _combine_audit_records(data: pd.DataFrame, input_column: str) -> pd.DataFrame:
     """
-    Parse an auditd message string into Dict format required by unpack_auditd.
+    Combine raw audit records into events.
 
     Parameters
     ----------
-    audit_str : str
-        The Audit message
+    data : pd.DataFrame
+        DataFrame with one raw audit record per row
+    input_column : str
+        The name of the column with the audit records
 
     Returns
     -------
-    Dict[str, str]
-        The extracted message values
+    pd.DataFrame
+        DataFrame with one row per event, i.e. for all records that have
+        the same message id (time and serial number of the event).
+        `input_column` has the format required by unpack_auditd:
+        [{'mssg_type': ['item1=x', 'item2=y', ....]}, ....]
+        The name of the host (node), if there is one, is in the column
+        `Computer`. Rows that are not audit records are left out.
 
     """
-    audit_message = audit_str.rstrip().split(": ")
-    audit_headers = audit_message[0]
-    audit_hdr_match = re.match(r"type=([^\s]+)", audit_headers)
-    if audit_hdr_match:
-        return {audit_hdr_match.group(1): audit_message[1].split(" ")}
-    return {}  # type ignore
+    records = data[input_column].str.extract(_AUDIT_RECORD)
+    is_record = records["mssg_id"].notna()
+    data, records = data[is_record].copy(), records[is_record]
 
+    data["mssg_id"] = records["mssg_id"]
+    # Pack message type and content into a dictionary
+    data[input_column] = [
+        {mssg_type: mssg.rstrip().split(" ")}
+        for mssg_type, mssg in zip(records["mssg_type"], records["mssg"], strict=True)
+    ]
+    if "Computer" not in data and records["node"].notna().any():
+        data["Computer"] = records["node"]
 
-def _extract_timestamp(audit_str: str) -> str:
-    """
-    Parse an auditd message string and extract the message time.
-
-    Parameters
-    ----------
-    audit_str : str
-        The Audit message
-
-    Returns
-    -------
-    str
-        The extracted message time string
-
-    """
-    audit_message = audit_str.rstrip().split(": ")
-    audit_headers = audit_message[0]
-    audit_hdr_match = re.match(r".*msg=audit\(([^\)]+)\)", audit_headers)
-    if audit_hdr_match:
-        return audit_hdr_match.group(1).split(":")[0]
-    return ""
+    # Group the data by message id string (and columns such as the name of
+    # the computer) and concatenate the message dictionaries in a list.
+    group_cols = ["mssg_id", *(col for col in data if col not in ("mssg_id", input_column))]
+    return data.groupby(group_cols, dropna=False).agg({input_column: list}).reset_index()
 
 
 # pylint: disable=too-many-branches
