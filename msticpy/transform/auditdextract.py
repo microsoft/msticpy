@@ -159,9 +159,12 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
                         # Mypy thinks codecs.decode returns a str so
                         # incorrectly issues a type warning - in this case it
                         # will return a bytes string.
+                        # A part of a split argument can end within a character,
+                        # so keep incomplete bytes until the parts are joined.
+                        errors = "surrogateescape" if "[" in rec_split[0] else "strict"
                         field_value = codecs.decode(
                             bytes(rec_split[1], "utf-8"), "hex"
-                        ).decode("utf-8")
+                        ).decode("utf-8", errors)
                     except ValueError:
                         field_value = rec_split[1]
                         print(rec_val)
@@ -242,7 +245,29 @@ def _get_command_line(execve_message: Mapping[str, str | None]) -> str:
         if arg_match:
             index = int(arg_match["index"])
             args[index] = args.get(index, "") + (value or "")
-    return " ".join(args[index] for index in sorted(args))
+    return " ".join(_join_split_bytes(args[index]) for index in sorted(args))
+
+
+def _join_split_bytes(arg: str) -> str:
+    """
+    Decode characters whose bytes were in different parts of an argument.
+
+    Parameters
+    ----------
+    arg : str
+        The argument, with undecoded bytes as surrogate escapes
+
+    Returns
+    -------
+    str
+        The decoded argument, or its bytes in hex if they aren't UTF-8
+
+    """
+    arg_bytes = arg.encode("utf-8", "surrogateescape")
+    try:
+        return arg_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return arg_bytes.hex().upper()
 
 
 def _extract_mssg_value(

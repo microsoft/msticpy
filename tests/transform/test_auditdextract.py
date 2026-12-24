@@ -160,6 +160,13 @@ def test_auditd_cluster():
             ],
             "python -c AAAABB B end",
         ),
+        # split before, within and after a multibyte character
+        (['argc=2 a0="echo" a1_len=10 a1[0]=636166', "a1[1]=C3A9"], "echo café"),
+        (['argc=2 a0="echo" a1_len=10 a1[0]=636166C3', "a1[1]=A9"], "echo café"),
+        (['argc=2 a0="echo" a1_len=10 a1[0]=636166C3A9', 'a1[1]="s"'], "echo cafés"),
+        # not UTF-8: stays in hex, in one part or in several ones
+        (['argc=2 a0="echo" a1=636166E9'], "echo 636166E9"),
+        (['argc=2 a0="echo" a1_len=8 a1[0]=636166', "a1[1]=E9"], "echo 636166E9"),
     ],
 )
 def test_command_line_arguments(execve_messages, cmdline):
