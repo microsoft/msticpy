@@ -275,6 +275,10 @@ class QueryProvider(QueryProviderConnectionsMixin, QueryProviderUtilsMixin):
             err_msg = f"No values found for these parameters: {missing}"
             raise ValueError(err_msg)
 
+        # The query text, the time span for the driver and split queries
+        # need the same datetimes, also for offsets such as -1 or "-12h".
+        params = query_source.convert_datetime_params(params)
+
         split_by = split_query_by or split_by
         if split_by:
             logger.info("Split query selected - interval - %s", split_by)

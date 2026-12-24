@@ -318,6 +318,25 @@ TimeGenerated        AlertDisplayName                                   Severity
 ===================  =================================================  ==========  =================================================  =========================  ============  ================================================  ==========================================
 
 
+Times such as ``start`` and ``end`` can be Python datetimes, datetime
+strings or offsets from the current time.
+
+.. code:: ipython3
+
+    # from 10 days ago to 2 days ago
+    qry_prov.SecurityAlert.list_alerts(start=-10, end=-2)
+
+    # the last 12 hours
+    qry_prov.SecurityAlert.list_alerts(start="-12h", end=0)
+
+    # since the start of yesterday (UTC)
+    qry_prov.SecurityAlert.list_alerts(start="-1d@d", end=0)
+
+An offset is a number of days, or a string with a number and one of the
+units ``y``, ``mon`` (months), ``w``, ``d``, ``h``, ``m`` (minutes) or ``s``.
+Adding ``@`` and a unit (except ``w``) rounds a negative offset down to
+the start of that unit.
+
 It is also possible to pass queries objects as arguments before defining
 keyword arguments. For example if I wanted to define query times as an
 object rather than defining a start and end via keyword arguments I
