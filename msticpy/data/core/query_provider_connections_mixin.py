@@ -570,6 +570,9 @@ def _calc_split_ranges(
         (s_time, e_time - pd.Timedelta("1ns"))
         for s_time, e_time in zip(s_ranges, e_ranges, strict=False)
     ]
+    if not ranges:
+        # The whole time range is shorter than `split_delta`.
+        return [(pd.Timestamp(start), pd.Timestamp(end))]
 
     # Since the generated time ranges are based on deltas from 'start'
     # we need to adjust the end time on the final range.
