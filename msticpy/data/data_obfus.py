@@ -13,7 +13,7 @@ import re
 import uuid
 import warnings
 from collections.abc import Callable, Mapping
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 
 import numpy as np
@@ -414,7 +414,7 @@ def mask_df(
     Returns
     -------
     pd.DataFrame
-        Obfuscated dataframe.
+        Obfuscated copy of the dataframe. Missing values stay missing.
 
     """
     col_map = OBFUS_COL_MAP.copy() if use_default else {}
@@ -433,15 +433,13 @@ def mask_df(
         map_func = MAP_FUNCS.get(col_type)
         try:
             if map_func == "null":
-                data[col_name] = None
-            elif map_func is not None and callable(map_func):
-                out_df[col_name] = out_df.apply(
-                    lambda x, col=col_name, func=map_func: func(x[col]), axis=1
-                )
+                out_df[col_name] = None
             else:
-                out_df[col_name] = out_df.apply(
-                    lambda x, col=col_name, c_type=col_type: hash_item(x[col], c_type),
-                    axis=1,
+                mask_func = (
+                    map_func if callable(map_func) else partial(hash_item, delim=col_type)
+                )
+                out_df[col_name] = (
+                    out_df[col_name].astype("object").map(mask_func, na_action="ignore")
                 )
         except Exception as err:
             print(col_name, err)
