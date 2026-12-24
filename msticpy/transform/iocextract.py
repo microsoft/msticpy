@@ -414,7 +414,7 @@ class IoCExtract:
         ioc_types_to_use = self._get_ioc_types_to_use(ioc_types, include_paths)
 
         col_set = set(columns)
-        if col_set > set(data.columns):
+        if not col_set.issubset(data.columns):
             missing_cols = [elem for elem in col_set if elem not in data.columns]
             raise ValueError(
                 f"Source column(s) {', '.join(missing_cols)} not found",
@@ -440,6 +440,9 @@ class IoCExtract:
         """Return results for a single input row."""
         result_rows = []
         for col in columns:
+            if pd.api.types.is_scalar(datarow[col]) and pd.isna(datarow[col]):
+                # nothing to search in cells without a value
+                continue
             ioc_results = self._scan_for_iocs(datarow[col], ioc_types_to_use, defanged)
             for result_type, result_set in ioc_results.items():
                 if result_set:
@@ -517,7 +520,7 @@ class IoCExtract:
         if isinstance(columns, str):
             columns = [columns]
         col_set = set(columns)
-        if col_set > set(data.columns):
+        if not col_set.issubset(data.columns):
             missing_cols = [elem for elem in col_set if elem not in data.columns]
             raise LookupError(
                 f"Source column(s) {', '.join(missing_cols)} not found",

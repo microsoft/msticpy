@@ -387,3 +387,36 @@ def test_defanged_iocs_no_defang(test, expected, ioc_extract_no_df):
     results = ioc_extract_no_df.extract(test)
     # all IP cases should fail
     check.equal(len(results["ipv4"]), 0)
+
+
+@pytest.mark.parametrize("missing", [None, float("nan"), pd.NA, pd.NaT])
+def test_dataframe_missing_values(ioc_extract, missing):
+    """Test that cells without a value are skipped."""
+    input_df = pd.DataFrame(
+        {
+            "input": ["ping 10.1.2.3", missing, "ping 10.1.2.5"],
+            "other": [missing, "ping 10.1.2.4", missing],
+        },
+        dtype="object",
+    )
+
+    output_df = ioc_extract.extract_df(input_df, columns="input", ioc_types=["ipv4"])
+    check.equal(output_df["Observable"].to_list(), ["10.1.2.3", "10.1.2.5"])
+    check.equal(output_df["SourceIndex"].to_list(), [0, 2])
+
+    output_df = ioc_extract.extract(
+        data=input_df, columns=["input", "other"], ioc_types=["ipv4"]
+    )
+    check.equal(output_df["Observable"].to_list(), ["10.1.2.3", "10.1.2.4", "10.1.2.5"])
+    check.equal(output_df["SourceIndex"].to_list(), [0, 1, 2])
+
+
+def test_dataframe_missing_columns(ioc_extract):
+    """Test the error for columns that are not in the DataFrame."""
+    input_df = pd.DataFrame({"input": ["ping 10.1.2.3"], "other": ["x"]})
+    columns = ["input", "nope"]
+
+    with pytest.raises(LookupError, match="nope not found"):
+        ioc_extract.extract_df(input_df, columns=columns)
+    with pytest.raises(ValueError, match="nope not found"):
+        ioc_extract.extract(data=input_df, columns=columns)
