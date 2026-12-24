@@ -43,7 +43,7 @@ demonstrate how some other log types can be sessionized as well.
     from msticpy.analysis.anomalous_sequence.utils.data_structures import Cmd
     from msticpy.analysis.anomalous_sequence import anomalous
     from msticpy.analysis.anomalous_sequence.model import Model
-    from msticpy.data import QueryProvider
+    from msticpy.data.core.data_providers import QueryProvider
     from msticpy.common.wsconfig import WorkspaceConfig
 
     %env KQLMAGIC_LOAD_MODE=silent

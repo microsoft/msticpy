@@ -4,12 +4,13 @@
 # license information.
 # --------------------------------------------------------------------------
 """test Query browser."""
+
 from functools import partial
 
 import pytest
 import pytest_check as check
 
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.data.core.query_container import QueryContainer
 from msticpy.vis.query_browser import _query_display_func
 

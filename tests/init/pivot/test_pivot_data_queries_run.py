@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Test data query pivot functon handling of different input types."""
+
 import warnings
 from collections import namedtuple
 from pathlib import Path
@@ -12,7 +13,7 @@ import pandas as pd
 import pytest
 import pytest_check as check
 
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.datamodel import entities
 
 from ...unit_test_lib import get_test_data_path

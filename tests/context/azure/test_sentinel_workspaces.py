@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Azure Sentinel unit tests."""
+
 import re
 from collections import namedtuple
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ import respx
 
 from msticpy.auth.azure_auth_core import AzureCloudConfig
 from msticpy.context.azure import MicrosoftSentinel
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 
 # pylint: disable=protected-access
 

@@ -302,7 +302,7 @@ cluster.
 
 .. code:: python3
 
-        from msticpy.data import QueryProvider
+        from msticpy.data.core.data_providers import QueryProvider
         kql_prov = QueryProvider("Kusto")
         kql_prov.list_queries()
 

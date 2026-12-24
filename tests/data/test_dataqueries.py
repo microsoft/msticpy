@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """dataprovider query test class."""
+
 import contextlib
 import io
 import logging
@@ -14,7 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 import pandas as pd
 import pytest
@@ -729,8 +730,9 @@ def test_init_invalid_driver() -> None:
     """Test QueryProvider method __init__ with invalid driver."""
     data_environment: str = "Kusto"
     with patch(
-        "msticpy.data.drivers.import_driver", return_value=QueryProvider
-    ) as mocked_import_driver, pytest.raises(
+        "msticpy.data.core.data_providers._load_driver_class",
+        return_value=QueryProvider,
+    ) as mocked_load_driver_class, pytest.raises(
         LookupError,
         match=f"Could not find suitable data provider for",
     ):
@@ -738,8 +740,8 @@ def test_init_invalid_driver() -> None:
             data_environment=data_environment,
             driver=None,
         )
-        check.is_true(mocked_import_driver.called)
-        check.equal(mocked_import_driver.call_count, 1)
+        check.is_true(mocked_load_driver_class.called)
+        check.equal(mocked_load_driver_class.call_count, 1)
 
 
 def test_check_environment_unknown_str_env() -> None:
@@ -765,15 +767,24 @@ def test_check_environment_str_custom_provider() -> None:
     """Test method _check_environment with a custom provider as a string."""
     data_environment: str = "Custom"
     with patch(
-        "msticpy.data.drivers.CUSTOM_PROVIDERS",
-    ) as mocked_custom_providers:
+        "msticpy.data.core.data_providers.iter_modules",
+    ) as mocked_iter_modules, patch(
+        "msticpy.data.core.data_providers.import_module",
+    ) as mocked_import_modules:
         # We only need to overwrite the __contains__ method to ensure the check
-        # value in drivers.CUSTOM_PROVIDERS
+        # value in CUSTOM_DRIVERS
         # always returns True.
-        mocked_custom_providers.__contains__.return_value = True
+        mod_info: MagicMock = MagicMock()
+        mod_info.name = data_environment
+        mod: MagicMock = MagicMock()
+        mod.DATA_ENVIRONMENT = {data_environment: data_environment}
+        mocked_iter_modules.return_value = [mod_info]
+        mocked_import_modules.return_value = mod
         data_env, env_name = QueryProvider._check_environment(data_environment)
-        check.is_true(mocked_custom_providers.__contains__.called)
-        check.equal(mocked_custom_providers.__contains__.call_count, 1)
+        check.is_true(mocked_iter_modules.called)
+        check.equal(mocked_iter_modules.call_count, 1)
+        check.is_true(mocked_import_modules.called)
+        check.equal(mocked_import_modules.call_count, 1)
         check.is_instance(data_env, str)
         check.equal(data_env, data_environment)
         check.equal(env_name, data_environment)

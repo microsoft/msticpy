@@ -663,7 +663,7 @@ file (see `Commented configuration file sample`_ below)
 
 .. code:: ipython3
 
-    from msticpy.data import QueryProvider
+    from msticpy.data.core.data_providers import QueryProvider
     from msticpy.common.wsconfig import WorkspaceConfig
 
     qry_myworkspace = QueryProvider("AzureSentinel")
@@ -677,7 +677,7 @@ to rename the provider. It is equivalent to the following code:
 
 .. code:: ipython3
 
-    from msticpy.data import QueryProvider
+    from msticpy.data.core.data_providers import QueryProvider
     from msticpy.common.wsconfig import WorkspaceConfig
 
     qry_azsent = QueryProvider("AzureSentinel")
@@ -692,7 +692,7 @@ code:
 
 .. code:: ipython3
 
-    from msticpy.data import QueryProvider
+    from msticpy.data.core.data_providers import QueryProvider
 
     qry_soc = QueryProvider("AzureSentinel")
 

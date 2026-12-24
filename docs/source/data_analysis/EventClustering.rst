@@ -61,7 +61,7 @@ to find.
     pd.set_option('display.max_columns', 50)
     pd.set_option('display.max_colwidth', 100)
 
-    from msticpy.data import QueryProvider
+    from msticpy.data.core.data_providers import QueryProvider
     from msticpy.vis.foliummap import FoliumMap
 
     WIDGET_DEFAULTS = {'layout': widgets.Layout(width='95%'),
