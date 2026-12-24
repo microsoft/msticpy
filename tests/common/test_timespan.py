@@ -57,6 +57,44 @@ def test_timespan_parms():
     _validate_timespan(tspan, period=period)
 
 
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        ("2026-12-01", "2026-12-02 00:00:00+00:00"),
+        ("2026-12-01 00:00:00+00:00", "2026-12-02"),
+        (datetime(2026, 12, 1), datetime(2026, 12, 2, tzinfo=timezone.utc)),
+        (datetime(2026, 12, 1, tzinfo=timezone.utc), datetime(2026, 12, 2)),
+        ("2026-12-01", datetime(2026, 12, 1, 19, tzinfo=timezone(timedelta(hours=-5)))),
+    ],
+)
+def test_timespan_mixed_timezones(start, end):
+    """Test that a time without timezone is UTC if the other one has a timezone."""
+    tspan = TimeSpan(start=start, end=end)
+    _validate_timespan(
+        tspan,
+        start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        end=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        period=timedelta(days=1),
+    )
+
+
+@pytest.mark.parametrize("start", ["2026-12-01", datetime(2026, 12, 1)])
+def test_timespan_default_end(start):
+    """Test a start time without timezone and the default end time."""
+    tspan = TimeSpan(start=start)
+
+    check.equal(tspan.start, datetime(2026, 12, 1, tzinfo=timezone.utc))
+    check.equal(tspan.period, tspan.end - tspan.start)
+    check.is_in("start=2026-12-01 00:00:00+00:00", repr(tspan))
+
+
+def test_timespan_no_timezones():
+    """Test that times without timezone are unchanged if both have none."""
+    start, end = datetime(2026, 12, 1), datetime(2026, 12, 2)
+    _validate_timespan(TimeSpan(start=start, end=end), start, end, timedelta(days=1))
+    _validate_timespan(TimeSpan(start=start, period="1D"), start, end)
+
+
 @pytest.mark.parametrize("period", [timedelta(0), "0s"])
 @pytest.mark.parametrize("endpoint", ["start", "end"])
 def test_zero_period(endpoint, period):

@@ -58,6 +58,11 @@ class TimeSpan:
         - a start datetime and and end datetime
         - a start datetime and a numeric period.
 
+        Notes
+        -----
+        If only one of `start` and `end` has a timezone, the other one
+        is assumed to be UTC.
+
         Raises
         ------
         ValueError
@@ -86,6 +91,10 @@ class TimeSpan:
             self._end = datetime.now(timezone.utc)
         if self._start is None and self._period is not None:
             self._start = self._end - self._period
+        if self._start.tzinfo is None and self._end.tzinfo is not None:
+            self._start = self._start.replace(tzinfo=timezone.utc)
+        elif self._end.tzinfo is None and self._start.tzinfo is not None:
+            self._end = self._end.replace(tzinfo=timezone.utc)
 
     def __eq__(self, value):
         """Return True if the timespans are equal."""
