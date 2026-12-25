@@ -132,3 +132,36 @@ def test_display_timeseries(df_data):
     )
 
     df_data.mp_timeseries.plot()
+
+
+def test_ts_anomalies_stl_scores_are_unit_invariant(df_data):
+    """STL scores and anomaly flags should not depend on measurement units."""
+    byte_results = timeseries.ts_anomalies_stl(
+        df_data,
+        time_column="TimeGenerated",
+        data_column="TotalBytesSent",
+    )
+
+    gb_data = df_data.copy()
+    gb_data["TotalBytesSent"] = (
+        gb_data["TotalBytesSent"] / 1_000_000_000
+    )
+    gb_results = timeseries.ts_anomalies_stl(
+        gb_data,
+        time_column="TimeGenerated",
+        data_column="TotalBytesSent",
+    )
+
+    assert np.isfinite(byte_results["score"]).sum() == 840
+    assert np.isfinite(gb_results["score"]).sum() == 840
+
+    np.testing.assert_allclose(
+        byte_results["score"],
+        gb_results["score"],
+        rtol=1e-5,
+        atol=1e-8,
+    )
+    np.testing.assert_array_equal(
+        byte_results["anomalies"],
+        gb_results["anomalies"],
+    )
