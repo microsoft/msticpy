@@ -280,18 +280,27 @@ def ts_anomalies_stl(data: pd.DataFrame, **kwargs) -> pd.DataFrame:
     res = stl.fit()
     result = data.copy()
     # Create dataframe columns from decomposition results
-    result["residual"] = res.resid
+    raw_residual = pd.Series(
+        res.resid, index=result.index, dtype="float64"
+    )
+    result["residual"] = raw_residual
     result["trend"] = res.trend
     result["seasonal"] = res.seasonal
     result["weights"] = res.weights
     # Baseline is generally seasonal + trend
     result["baseline"] = result["seasonal"] + result["trend"]
-    # Type cast and replace na values with 0
+
+    # Calculate scores before integer conversion to preserve precision.
+    score = pd.Series(
+        stats.zscore(raw_residual), index=result.index, dtype="float64"
+    )
+
+    # Preserve the historical integer output for decomposition columns.
     result = result.fillna(0).astype("int64")
-    # Calculate zscore based on residual column
-    # this column does not contain seasonal/trend components
-    result["score"] = stats.zscore(result["residual"])
-    result["anomalies"] = _threshold_scores(result["score"], score_threshold, score_threshold)
+    result["score"] = score
+    result["anomalies"] = _threshold_scores(
+        result["score"], score_threshold, score_threshold
+    )
 
     time_index_name = data.index.name or "index"
     return result.reset_index().sort_values(time_index_name, ascending=True)
