@@ -16,12 +16,10 @@ is not available.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import re
-import tarfile
-import zipfile
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -37,16 +35,6 @@ __version__ = VERSION
 __author__ = "Pete Bryan"
 
 _DETECTIONS_DEF_DIR = "resources"
-
-_UNPACK_ERRORS = (
-    EOFError,
-    OSError,
-    RuntimeError,
-    ValueError,
-    tarfile.TarError,
-    zipfile.BadZipFile,
-    zlib.error,
-)
 
 
 @export
@@ -124,13 +112,11 @@ def _decode_base64_lines(message: str) -> list[str]:
     """Return the lines of any text that is Base64-encoded in `message`."""
     lines: list[str] = []
     for encoded in BASE64_REGEX_C.finditer(message):
-        try:
+        with contextlib.suppress(Exception):
             _, decoded = unpack(input_string=encoded["b64"])
-        except _UNPACK_ERRORS:
-            continue
-        for text in decoded["decoded_string"]:
-            if isinstance(text, str):
-                lines.extend(text.splitlines())
+            for text in decoded["decoded_string"]:
+                if isinstance(text, str):
+                    lines.extend(text.splitlines())
     return lines
 
 

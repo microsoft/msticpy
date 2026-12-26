@@ -5,7 +5,10 @@
 # --------------------------------------------------------------------------
 import base64
 import gzip
+import io
 import os
+import tarfile
+import zipfile
 
 import pandas as pd
 import pytest
@@ -102,6 +105,32 @@ def test_risky_cmd_line_skips_damaged_archive():
     later = _TIME + pd.Timedelta(seconds=1)
     output = _risky([f"echo {damaged} | base64 -d | gunzip", command], [_TIME, later])
     assert output == {later: command}
+
+
+def test_risky_cmd_line_skips_tar_with_missing_link_target():
+    link = tarfile.TarInfo("link")
+    link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+    header = bytearray(link.tobuf(tarfile.USTAR_FORMAT))
+    header[100:108] = b"0100777\0"
+    header[148:156] = b" " * 8
+    header[148:156] = b"%06o\0 " % sum(header)
+    encoded = base64.b64encode(bytes(header) + bytes(1024)).decode()
+    later = _TIME + pd.Timedelta(seconds=1)
+    output = _risky([f"echo {encoded} | base64 -d", _RISKY_CMD], [_TIME, later])
+    assert output == {later: _RISKY_CMD}
+
+
+def test_risky_cmd_line_skips_zip_with_damaged_lzma_member():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_LZMA) as archive:
+        archive.writestr("a.sh", _RISKY_CMD)
+    data = bytearray(buffer.getvalue())
+    data[4:10] = b"\x14\0\0\0\x08\0"
+    data[38:43] = b"\xff" * 5
+    encoded = base64.b64encode(data).decode()
+    later = _TIME + pd.Timedelta(seconds=1)
+    output = _risky([f"echo {encoded} | base64 -d", _RISKY_CMD], [_TIME, later])
+    assert output == {later: _RISKY_CMD}
 
 
 @pytest.mark.parametrize("commands", [[_RISKY_CMD, _SAFE_CMD], [_SAFE_CMD, _RISKY_CMD]])
