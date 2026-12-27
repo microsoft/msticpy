@@ -57,6 +57,18 @@ def test_timespan_parms():
     _validate_timespan(tspan, period=period)
 
 
+def test_timespan_positional_params():
+    """Test a start with an end or a period as unnamed parameters."""
+    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    period = timedelta(days=1)
+    end = start + period
+
+    _validate_timespan(TimeSpan(start, end), start, end, period)
+    _validate_timespan(TimeSpan(str(start), str(end)), start, end, period)
+    _validate_timespan(TimeSpan(start, period), start, end, period)
+    _validate_timespan(TimeSpan(str(start), period), start, end, period)
+
+
 @pytest.mark.parametrize("period", [timedelta(0), "0s"])
 @pytest.mark.parametrize("endpoint", ["start", "end"])
 def test_zero_period(endpoint, period):
