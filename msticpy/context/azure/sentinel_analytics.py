@@ -215,7 +215,8 @@ class SentinelAnalyticsMixin(SentinelUtilsMixin):
             query_period = template_details["properties.queryPeriod"]
             severity = template_details["properties.severity"]
             trigger_operator = template_details["properties.triggerOperator"]
-            trigger_threshold = template_details["properties.triggerThreshold"]
+            # pandas returns a NumPy number, which cannot be sent as JSON.
+            trigger_threshold = int(template_details["properties.triggerThreshold"])
             description = template_details["properties.description"]
             tactics = (
                 template_details["properties.tactics"]
@@ -256,7 +257,7 @@ class SentinelAnalyticsMixin(SentinelUtilsMixin):
             analytic_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if not response.is_success:
