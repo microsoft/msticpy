@@ -74,6 +74,11 @@ TIProviders:
   VPNDetection:
     Primary: True
     Provider: "VPNDetection"
+  OTILabs:
+    Args:
+      AuthKey: "[PLACEHOLDER]"
+    Primary: True
+    Provider: "OTILabs"
   OpenPageRank:
     Args:
       AuthKey:
