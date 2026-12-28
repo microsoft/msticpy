@@ -380,7 +380,7 @@ def test_plot_map_serializes_escaped_marker_text(
     )
     tooltip = re.search(r"bindTooltip\(\s*`<div>(.*?)</div>`\s*,", serialized, re.DOTALL)
     layer_name = re.search(
-        r'overlays\s*:\s*\{\s*"((?:\\.|[^"])*)"\s*:\s*feature_group_\w+,',
+        r'overlays\s*:\s*\{\s*"((?:\\.|[^"\\])*)"\s*:\s*feature_group_\w+,',
         serialized,
     )
     escaped_marker = (
