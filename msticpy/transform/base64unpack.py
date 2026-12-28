@@ -323,11 +323,11 @@ def unpack_df(
 
     output_df = pd.DataFrame(columns=BinaryRecord._fields)
     row_results: list[pd.DataFrame] = []
-    rows_with_b64_match = data[data[column].str.contains(_BASE64_REGEX_NG)]
+    rows_with_b64_match = data[data[column].str.contains(_BASE64_REGEX_NG, na=False)]
     for input_row in rows_with_b64_match[[column]].itertuples():
         (decoded_string, output_frame) = _decode_b64_string_recursive(input_row[1])
         output_frame["src_index"] = input_row.Index
-        output_frame[column] = input_row._asdict()[column]
+        output_frame[column] = input_row[1]
         output_frame["full_decoded_string"] = decoded_string
         row_results.append(output_frame)
 
