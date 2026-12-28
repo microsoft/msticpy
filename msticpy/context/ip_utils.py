@@ -63,6 +63,9 @@ _POTAROO_ASNS_URL = "https://bgp.potaroo.net/cidr/autnums.html"
 
 RATE_LIMIT_THRESHOLD: int = 50
 
+# Longest time (in seconds) to wait for the next part of a whois response
+_WHOIS_TIMEOUT: float = 60.0
+
 
 # Closure to cache ASN dictionary from Potaroo
 def _fetch_asns() -> Callable[[], dict[str, str]]:
@@ -718,37 +721,33 @@ def _asn_whois_query(
     query: str,
     server: str,
     port: int = 43,
-    retry_count: int = 5,
 ) -> str:
-    """Connect to whois server and send query."""
+    """Connect to whois server, send query and read the whole response."""
+    response = bytearray()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as conn:
+        conn.settimeout(_WHOIS_TIMEOUT)
         conn.connect((server, port))
-        conn.send(query.encode())
-        response: list[str] = []
-        response_data: str | None = None
-        while retry_count > 0 and not response_data:
-            response_data = _run_asn_query(conn, response)
-            retry_count -= 1
-    return "".join(response)
+        conn.sendall(query.encode())
+        try:
+            # The server closes the connection at the end of its response
+            while chunk := conn.recv(4096):
+                response += chunk
+        except (ConnectionResetError, TimeoutError) as err:
+            err_msg: str = f"The response from {server} was interrupted, please try again."
+            raise MsticpyConnectionError(err_msg) from err
+    response_data: str = response.decode(errors="replace")
+    _check_asn_response(response_data[:4096])
+    return response_data
 
 
-def _run_asn_query(
-    conn: socket.socket,
-    response: list[str],
-) -> str | None:
-    """Execute asn query call and handle errors."""
-    try:
-        response_data: str = conn.recv(4096).decode()
-    except (UnicodeDecodeError, ConnectionResetError):
-        return None
-    if "error" in response_data:
+def _check_asn_response(response_start: str) -> None:
+    """Raise an exception if the response starts with an error message."""
+    if "error" in response_start:
         err_msg: str = "An error occurred during lookup, please try again."
         raise MsticpyConnectionError(err_msg)
-    if "rate limit exceeded" in response_data:
+    if "rate limit exceeded" in response_start:
         err_msg = "Rate limit exceeded please wait and try again."
         raise MsticpyConnectionError(err_msg)
-    response.append(response_data)
-    return response_data
 
 
 def _cymru_query(query: str) -> str:
@@ -786,7 +785,8 @@ def _asn_results(asn: str) -> dict[str, Any]:
     query1: str = f" {asn}\r\n"
     asn_response: str = _radb_query(query1)
     asn_details: dict[str, Any] = _parse_asn_details(asn_response)
-    query2: str = f" -i origin {asn}\r\n"
+    # -K returns only the key fields of the routes: large networks have thousands
+    query2: str = f" -K -i origin {asn}\r\n"
     asn_ranges_response: str = _radb_query(query2)
     asn_details["ranges"] = _parse_asn_ranges(asn_ranges_response)
     return asn_details
