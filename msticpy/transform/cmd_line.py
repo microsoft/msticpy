@@ -138,38 +138,46 @@ def cmd_speed(
         (Defaults to 5)
     events: int, optional
         Number of syslog command execution events in which to evaluate
-        speed of execution against
+        speed of execution against. Must be 2 or more.
         (Defaults to 10)
 
     Returns
     -------
     risky suspicious_actions: list
-        A list of commands that match a risky pattern
+        A list with a dictionary for each run of `events` consecutive commands
+        executed in less than `time` seconds. The key is the position of the
+        first command in time order. The value is a list of the commands
+        (DataFrame) and the time between the first and the last of them.
 
     Raises
     ------
-    AttributeError
-        If cmd_field is not in supplied data set or TimeGenerated note datetime format
+    MsticpyException
+        If cmd_field is not in supplied data set, TimeGenerated is not in
+        datetime format or events is less than 2
 
     """
     if cmd_field not in cmd_events.columns:
         raise MsticpyException(f"Dataframe does not contain {cmd_field} column")
 
+    if events < 2:
+        raise MsticpyException("events must be 2 or more")
+
     if isinstance(cmd_events["TimeGenerated"].iloc[0], dt.datetime) is False:
         raise MsticpyException("TimeGenerated is not a datetime format")
 
     suspicious_actions = []
-    cmd_events[cmd_field] = cmd_events[cmd_field].replace("", np.nan)
+    actions = cmd_events.copy()
+    actions[cmd_field] = actions[cmd_field].replace("", np.nan)
     # Only focus on logs that contain comand line activity
-    actions = cmd_events.dropna(subset=[cmd_field]).reset_index()
-    df_len = len(actions.index) - (events + 1)
-    while df_len >= 0:
-        delta = actions["TimeGenerated"][(df_len + events)] - actions["TimeGenerated"][df_len]
+    actions = (
+        actions.dropna(subset=[cmd_field])
+        .sort_values("TimeGenerated", kind="stable")
+        .reset_index()
+    )
+    for start in range(len(actions.index) - events, -1, -1):
+        delta = actions["TimeGenerated"][start + events - 1] - actions["TimeGenerated"][start]
         if delta < dt.timedelta(seconds=time):
             suspicious_actions.append(
-                {df_len: [actions[df_len : (df_len + events)], delta]}  # noqa: E203
+                {start: [actions[start : (start + events)], delta]}  # noqa: E203
             )
-        else:
-            pass
-        df_len = df_len - 1
     return suspicious_actions
