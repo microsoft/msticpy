@@ -278,16 +278,23 @@ def ts_anomalies_stl(data: pd.DataFrame, **kwargs) -> pd.DataFrame:
     stl = STL(data[data_column], seasonal=seasonal, period=period)
     # Fitting the data - Estimate season, trend and residuals components.
     res = stl.fit()
-    result = data.copy()
-    # Create dataframe columns from decomposition results
-    result["residual"] = res.resid
-    result["trend"] = res.trend
-    result["seasonal"] = res.seasonal
-    result["weights"] = res.weights
-    # Baseline is generally seasonal + trend
-    result["baseline"] = result["seasonal"] + result["trend"]
-    # Type cast and replace na values with 0
-    result = result.fillna(0).astype("int64")
+    # Keep the measured series intact for plotting and downstream analysis.
+    components = pd.DataFrame(
+        {
+            "residual": res.resid,
+            "trend": res.trend,
+            "seasonal": res.seasonal,
+            "weights": res.weights,
+        },
+        index=data.index,
+    )
+    components["baseline"] = components["seasonal"] + components["trend"]
+    # Preserve ordinary real measurements, including pandas nullable dtypes.
+    # Other accepted input types historically produced int64 plot coordinates.
+    dtype = data[data_column].dtype
+    if dtype.kind not in "iuf" or getattr(dtype, "itemsize", None) not in (1, 2, 4, 8):
+        data = data.fillna(0).astype("int64")
+    result = data.assign(**components.fillna(0).astype("int64"))
     # Calculate zscore based on residual column
     # this column does not contain seasonal/trend components
     result["score"] = stats.zscore(result["residual"])

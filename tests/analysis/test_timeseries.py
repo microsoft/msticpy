@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import pytest_check as check
+from bokeh.embed import json_item
 
 from msticpy.analysis import timeseries
 from msticpy.common.timespan import TimeSpan
@@ -132,3 +133,31 @@ def test_display_timeseries(df_data):
     )
 
     df_data.mp_timeseries.plot()
+
+
+@pytest.mark.parametrize("dtype", ["float64", "Float32"])
+def test_stl_keeps_observed_values(dtype: str) -> None:
+    """Retain fractional readings, missing samples and the input column's dtype."""
+    observed = pd.Series(np.linspace(0.125, 0.875, 72), name="traffic", dtype=dtype)
+    observed.iloc[10] = np.nan
+    readings = observed.to_frame()
+    readings["time"] = pd.date_range("2024-01-01", periods=len(readings), freq="h")
+
+    result = readings.mp_timeseries.analyze(time_column="time", data_column="traffic")
+
+    pd.testing.assert_series_equal(result["traffic"], observed)
+
+
+def test_stl_complex_observations_remain_plottable(monkeypatch) -> None:
+    """Complex inputs keep their historical real coordinates in the output plot."""
+    real = np.arange(72)
+    readings = pd.DataFrame(
+        {"value": real + 1j, "time": pd.date_range("2024-01-01", periods=len(real), freq="h")}
+    )
+    result = readings.mp_timeseries.analyze(time_column="time", data_column="value")
+    np.testing.assert_array_equal(result["value"], real)
+    monkeypatch.setattr("msticpy.vis.timeseries.output_notebook", lambda: None)
+    monkeypatch.setattr("msticpy.vis.timeseries.show", lambda plot: None)
+
+    plot = result.mp_timeseries.plot(y="value", time_column="time", range_tool=False)
+    assert json_item(plot)["doc"]

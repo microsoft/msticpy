@@ -43,12 +43,23 @@ __version__ = VERSION
 __author__ = "Ian Hellen"
 
 # Constants
+# Raw audit record. The record starts with the name of the host (node)
+# if the logs of several hosts are collected in one place.
+_AUDIT_RECORD = re.compile(
+    r"(?:node=(?P<node>\S+)\s+)?type=(?P<mssg_type>\S+)\s+"
+    r"msg=audit\((?P<mssg_id>[^)]+)\):\s*(?P<mssg>.*)"
+)
+
 # Fields that we know are frequently encoded
-_ENCODED_PARAMS: dict[str, set[str]] = {
-    "EXECVE": {"a0", "a1", "a2", "a3", "arch"},
-    "PROCTITLE": {"proctitle"},
-    "USER_CMD": {"cmd"},
+_ENCODED_PARAMS: dict[str, re.Pattern[str]] = {
+    "EXECVE": re.compile(r"a\d+(\[\d+\])?|arch"),
+    "PROCTITLE": re.compile("proctitle"),
+    "USER_CMD": re.compile("cmd"),
 }
+
+# Arguments of a process. Long arguments are split into several
+# parts, e.g. a2_len=9000 a2[0]=... a2[1]=...
+_EXECVE_ARG = re.compile(r"a(?P<index>\d+)(\[\d+\])?")
 
 # USER_START message schema
 _USER_START: dict[str, str | None] = {
@@ -136,7 +147,7 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
             rec_dict: dict[str, str | None] = {}
             # Get our field mapping for encoded params for this
             # mssg_type (rec_key)
-            encoded_fields_map = _ENCODED_PARAMS.get(rec_key, None)
+            encoded_fields = _ENCODED_PARAMS.get(rec_key, None)
             for rec_item in rec_val:
                 # for each mssg item, split into k/v pair
                 rec_split = rec_item.split("=", maxsplit=1)
@@ -144,9 +155,9 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
                     rec_dict[rec_split[0]] = None
                     continue
                 if (
-                    not encoded_fields_map
+                    not encoded_fields
                     or rec_split[1].startswith('"')
-                    or rec_split[0] not in encoded_fields_map
+                    or not encoded_fields.fullmatch(rec_split[0])
                 ):
                     field_value = rec_split[1].strip('"')
                 else:
@@ -155,9 +166,12 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
                         # Mypy thinks codecs.decode returns a str so
                         # incorrectly issues a type warning - in this case it
                         # will return a bytes string.
+                        # A part of a split argument can end within a character,
+                        # so keep incomplete bytes until the parts are joined.
+                        errors = "surrogateescape" if "[" in rec_split[0] else "strict"
                         field_value = codecs.decode(
                             bytes(rec_split[1], "utf-8"), "hex"
-                        ).decode("utf-8")
+                        ).decode("utf-8", errors)
                     except ValueError:
                         field_value = rec_split[1]
                         print(rec_val)
@@ -169,7 +183,11 @@ def unpack_auditd(audit_str: list[dict[str, str]]) -> Mapping[str, Mapping[str, 
                             type(rec_split[1]),
                         )
                 rec_dict[rec_split[0]] = field_value
-            event_dict[rec_key] = rec_dict
+            if rec_key == "EXECVE" and rec_key in event_dict:
+                # long command lines continue in further EXECVE messages
+                event_dict[rec_key].update(rec_dict)
+            else:
+                event_dict[rec_key] = rec_dict
 
     return event_dict
 
@@ -198,9 +216,7 @@ def _extract_event(message_dict: Mapping[str, Any]) -> tuple[str, Mapping[str, A
             _extract_mssg_value(mssg_type, message_dict, proc_create_dict)
 
             if mssg_type == "EXECVE":
-                args = int(proc_create_dict.get("argc", 1))
-                arg_strs = [proc_create_dict.get(f"a{arg_idx}", "") for arg_idx in range(args)]
-                proc_create_dict["cmdline"] = " ".join(arg_strs)
+                proc_create_dict["cmdline"] = _get_command_line(message_dict[mssg_type])
         return "SYSCALL_EXECVE", proc_create_dict
 
     event_dict: dict[str, Any] = {}
@@ -213,6 +229,52 @@ def _extract_event(message_dict: Mapping[str, Any]) -> tuple[str, Mapping[str, A
             # last one will overwrite the previous value
             event_dict.update(message_dict[mssg_type])
     return list(message_dict.keys())[0], event_dict
+
+
+def _get_command_line(execve_message: Mapping[str, str | None]) -> str:
+    """
+    Assemble the command line from the arguments in an EXECVE message.
+
+    Parameters
+    ----------
+    execve_message : Mapping[str, str | None]
+        The fields of the EXECVE message(s) of a process
+
+    Returns
+    -------
+    str
+        The arguments of the process, separated by spaces
+
+    """
+    args: dict[int, str] = {}
+    for field, value in execve_message.items():
+        arg_match = _EXECVE_ARG.fullmatch(field)
+        if arg_match:
+            index = int(arg_match["index"])
+            args[index] = args.get(index, "") + (value or "")
+    return " ".join(_join_split_bytes(args[index]) for index in sorted(args))
+
+
+def _join_split_bytes(arg: str) -> str:
+    """
+    Decode characters whose bytes were in different parts of an argument.
+
+    Parameters
+    ----------
+    arg : str
+        The argument, with undecoded bytes as surrogate escapes
+
+    Returns
+    -------
+    str
+        The decoded argument, or its bytes in hex if they aren't UTF-8
+
+    """
+    arg_bytes = arg.encode("utf-8", "surrogateescape")
+    try:
+        return arg_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return arg_bytes.hex().upper()
 
 
 def _extract_mssg_value(
@@ -238,7 +300,7 @@ def _extract_mssg_value(
     for fieldname, conv in _FIELD_DEFS[mssg_type].items():
         value = message_dict[mssg_type].get(fieldname, None)
         if not value:
-            return
+            continue
         if conv and conv == "int":
             value = int(value)
             if value == 4294967295:
@@ -283,7 +345,7 @@ def extract_events_to_df(
     ----------
     data : pd.DataFrame
         The input dataframe with raw auditd data in
-        a single string column
+        a single string column (one audit record per row)
     input_column : str, optional
         the input column name (the default is 'AuditdMessage')
     event_type : str, optional
@@ -301,13 +363,10 @@ def extract_events_to_df(
         print(f"Unpacking auditd messages for {len(data)} events...")
 
     start_time = datetime.now(timezone.utc)
-    # If the provided table has auditd messages as a string format and
-    # extract key elements.
-    if isinstance(data[input_column].head(1)[0], str):
-        data["mssg_id"] = data.apply(lambda x: _extract_timestamp(x[input_column]), axis=1)
-        data[input_column] = data.apply(
-            lambda x: _parse_audit_message(x[input_column]), axis=1
-        )
+    # If the provided table has auditd messages as a string format
+    # combine the messages into events.
+    if isinstance(data[input_column].iloc[0], str):
+        data = _combine_audit_records(data, input_column)
 
     # Our first pandas expression does most of the work - unpacking the
     # column contents, then extracting these into a two columns
@@ -425,76 +484,57 @@ def read_from_file(
     """
     # read in the file using pd.read_csv()
     df_raw: pd.DataFrame = pd.read_csv(
-        filepath, sep=dummy_sep, names=["raw_data"], skip_blank_lines=True
+        filepath, sep=dummy_sep, names=["AuditdMessage"], skip_blank_lines=True
     )
-
-    # extract message ID into separate column
-    df_raw["mssg_id"] = df_raw.apply(lambda x: _extract_timestamp(x["raw_data"]), axis=1)
-    # pylint: disable=unsupported-assignment-operation, no-member
-    # Pack message type and content into a dictionary:
-    # {'mssg_type: ['item1=x, item2=y....]}
-    df_raw["AuditdMessage"] = df_raw.apply(
-        lambda x: _parse_audit_message(x["raw_data"]), axis=1
-    )
-
-    # Group the data by message id string and concatenate the message content
-    # dictionaries in a list.
-    df_grouped_cols = df_raw.groupby(["mssg_id"]).agg({"AuditdMessage": list}).reset_index()
-    # pylint: enable=unsupported-assignment-operation, no-member
 
     # pass this DataFrame to the event extractor.
     return extract_events_to_df(
-        data=df_grouped_cols,
+        data=df_raw,
         input_column="AuditdMessage",
         event_type=event_type,
         verbose=verbose,
     )
 
 
-def _parse_audit_message(audit_str: str) -> dict[str, list[str]]:
+def _combine_audit_records(data: pd.DataFrame, input_column: str) -> pd.DataFrame:
     """
-    Parse an auditd message string into Dict format required by unpack_auditd.
+    Combine raw audit records into events.
 
     Parameters
     ----------
-    audit_str : str
-        The Audit message
+    data : pd.DataFrame
+        DataFrame with one raw audit record per row
+    input_column : str
+        The name of the column with the audit records
 
     Returns
     -------
-    Dict[str, str]
-        The extracted message values
+    pd.DataFrame
+        DataFrame with one row per event, i.e. for all records that have
+        the same message id (time and serial number of the event).
+        `input_column` has the format required by unpack_auditd:
+        [{'mssg_type': ['item1=x', 'item2=y', ....]}, ....]
+        The name of the host (node), if there is one, is in the column
+        `Computer`. Rows that are not audit records are left out.
 
     """
-    audit_message = audit_str.rstrip().split(": ")
-    audit_headers = audit_message[0]
-    audit_hdr_match = re.match(r"type=([^\s]+)", audit_headers)
-    if audit_hdr_match:
-        return {audit_hdr_match.group(1): audit_message[1].split(" ")}
-    return {}  # type ignore
+    records = data[input_column].str.extract(_AUDIT_RECORD)
+    is_record = records["mssg_id"].notna()
+    data, records = data[is_record].copy(), records[is_record]
 
+    data["mssg_id"] = records["mssg_id"]
+    # Pack message type and content into a dictionary
+    data[input_column] = [
+        {mssg_type: mssg.rstrip().split(" ")}
+        for mssg_type, mssg in zip(records["mssg_type"], records["mssg"], strict=True)
+    ]
+    if "Computer" not in data and records["node"].notna().any():
+        data["Computer"] = records["node"]
 
-def _extract_timestamp(audit_str: str) -> str:
-    """
-    Parse an auditd message string and extract the message time.
-
-    Parameters
-    ----------
-    audit_str : str
-        The Audit message
-
-    Returns
-    -------
-    str
-        The extracted message time string
-
-    """
-    audit_message = audit_str.rstrip().split(": ")
-    audit_headers = audit_message[0]
-    audit_hdr_match = re.match(r".*msg=audit\(([^\)]+)\)", audit_headers)
-    if audit_hdr_match:
-        return audit_hdr_match.group(1).split(":")[0]
-    return ""
+    # Group the data by message id string (and columns such as the name of
+    # the computer) and concatenate the message dictionaries in a list.
+    group_cols = ["mssg_id", *(col for col in data if col not in ("mssg_id", input_column))]
+    return data.groupby(group_cols, dropna=False).agg({input_column: list}).reset_index()
 
 
 # pylint: disable=too-many-branches
