@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Unit tests for Folium wrapper."""
+import html
 import math
 import sys
 from pathlib import Path
@@ -331,9 +332,19 @@ def test_folium_entity_text_escapes_data() -> None:
         assert "&lt;inert data-marker=&quot;&#36;{folium}&quot;&gt;" in rendered
 
 
-def test_plot_map_serializes_escaped_marker_text() -> None:
+@pytest.mark.parametrize(
+    "delimiters, escaped_delimiters",
+    [
+        ("`\\", "&#96;&#92;"),
+        ("\\`", "&#92;&#96;"),
+        ("\\\\`", "&#92;&#92;&#96;"),
+    ],
+)
+def test_plot_map_serializes_escaped_marker_text(
+    delimiters: str, escaped_delimiters: str
+) -> None:
     """Escape labels and values in the serialized Folium JavaScript."""
-    marker = '<inert data-marker="${folium}`\\</script>">value</inert>'
+    marker = f'<inert data-marker="${{folium}}{delimiters}</script>">value</inert>'
     data = pd.DataFrame(
         [{"Latitude": 1.0, "Longitude": 2.0, "Layer": marker, marker: marker}]
     )
@@ -352,16 +363,22 @@ def test_plot_map_serializes_escaped_marker_text() -> None:
         for child in folium_map.folium_map._children.values()
         if isinstance(child, folium.FeatureGroup)
     ]
-    escaped_marker = "&lt;inert data-marker=&quot;&#36;{folium}`\\&lt;/script&gt;"
+    escaped_marker = (
+        "&lt;inert data-marker=&quot;&#36;{folium}"
+        f"{escaped_delimiters}&lt;/script&gt;"
+    )
 
     assert marker not in serialized
     assert "${folium}" not in serialized
     assert "&lt;inert data-marker=&quot;&#36;{folium}" in serialized
-    assert "\\`\\\\&lt;/script&gt;" in serialized
+    assert escaped_marker in serialized
     assert any(escaped_marker in group.layer_name for group in feature_groups)
 
     row_text = _create_marker_text(data.iloc[0], [marker])
     assert marker not in row_text
+    assert "`" not in row_text
+    assert "\\" not in row_text
+    assert html.unescape(row_text) == f"{marker}: {marker}"
 
 
 def test_create_marker_preserves_explicit_rich_html() -> None:

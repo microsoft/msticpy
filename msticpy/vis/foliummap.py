@@ -923,8 +923,13 @@ def _create_marker_text(row: pd.Series, columns: list[str]) -> str:
 
 
 def _escape_marker_text(value: Any) -> str:
-    """Escape data text for Folium HTML and JavaScript template literals."""
-    return html.escape(str(value), quote=True).replace("$", "&#36;")
+    """Escape data text without relying on Folium's template-literal escaping."""
+    return (
+        html.escape(str(value), quote=True)
+        .replace("$", "&#36;")
+        .replace("`", "&#96;")
+        .replace("\\", "&#92;")
+    )
 
 
 def _get_icon_layer_color(layer_index: int) -> str:
