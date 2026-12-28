@@ -16,6 +16,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import signal
 
 from msticpy.analysis import polling_detection as poll
 
@@ -66,6 +67,45 @@ def test_g_test_large_sample(exclude_pi, expected):
     _, pval = per._g_test(test_power_spectral_density,  exclude_pi=exclude_pi)
 
     assert round(pval, 7) == expected
+
+
+@pytest.mark.parametrize(
+    "power_spectral_density, expected",
+    [
+        ([70, 10, 10, 10], 0.108),
+        ([45, 40, 5, 5, 5], 0.4565312),
+        ([100, 0, 0, 0], 0),
+        ([100], 1),
+    ],
+)
+def test_g_test_includes_every_term(power_spectral_density, expected):
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+    _, pval = per._g_test(power_spectral_density, exclude_pi=False)
+
+    assert pval == pytest.approx(expected, abs=1e-7)
+
+
+@pytest.mark.parametrize("length", [10, 127, 300, 700])
+def test_g_test_flat_spectrum_is_not_significant(length):
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+    _, pval = per._g_test(np.ones(length), exclude_pi=False)
+
+    assert pval == pytest.approx(1)
+
+
+@pytest.mark.parametrize("length", [8, 9, 16, 17, 64])
+def test_g_test_false_positive_rate_on_noise(length):
+    rng = np.random.default_rng(10)
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+    p_values = np.array(
+        [
+            per._g_test(signal.periodogram(noise)[1][1:], exclude_pi=length % 2 == 0)[1]
+            for noise in rng.normal(size=(2000, length))
+        ]
+    )
+
+    assert np.mean(p_values <= 0.05) == pytest.approx(0.05, abs=0.02)
+    assert np.mean(p_values <= 0.5) == pytest.approx(0.5, abs=0.05)
 
 
 ## ################### ##
@@ -125,6 +165,47 @@ def test_detect_polling_arr_returns_frequency(periodic_data):
     assert round(freq_reciprocal, 6) == 59.999306
 
 
+@pytest.mark.parametrize("gap", [2, 3, 4, 5, 60, 255, 300, 1000])
+def test_detect_polling_arr_two_events_are_not_significant(gap):
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+
+    p_value, _, _ = per._detect_polling_arr(np.array([0, gap]), 0, gap)
+
+    assert p_value == pytest.approx(1)
+
+
+@pytest.mark.parametrize("timestamps", [[5], [5, 5], [0, 1], list(range(100))])
+def test_detect_polling_arr_constant_series(timestamps):
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+
+    p_value, freq, interval = per._detect_polling_arr(
+        np.array(timestamps), min(timestamps), max(timestamps)
+    )
+
+    assert p_value == 1
+    assert np.isnan(freq)
+    assert np.isnan(interval)
+
+
+@pytest.mark.parametrize("end", [44, 100, 114])
+def test_detect_polling_arr_two_second_beacon_is_not_tested(end):
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+
+    p_value, _, _ = per._detect_polling_arr(np.arange(0, end + 1, 2), 0, end)
+
+    assert p_value == 1
+
+
+@pytest.mark.parametrize("gap", [3, 10, 60])
+def test_detect_polling_arr_short_beacon_is_significant(gap):
+    per = poll.PeriodogramPollingDetector(pd.DataFrame())
+    timestamps = np.arange(0, gap * 20, gap)
+
+    p_value, _, _ = per._detect_polling_arr(timestamps, 0, timestamps[-1])
+
+    assert 0 <= p_value < 0.01
+
+
 ## ############## ##
 ## detect_polling ##
 ## ############## ##
@@ -159,6 +240,21 @@ def test_detect_polling_on_grouped_df(periodic_data, non_periodic_data):
     assert all(
         per.data[per.data["edges"] == "non_periodic_edge"]["p_value"].values > 0.5
     )
+
+
+def test_detect_polling_groups_with_few_events():
+    beacon = pd.DataFrame({"edges": "beacon", "timestamps": range(0, 600, 10)})
+    single = pd.DataFrame({"edges": "single", "timestamps": [5]})
+    pair = pd.DataFrame({"edges": "pair", "timestamps": [0, 300]})
+
+    per = poll.PeriodogramPollingDetector(pd.concat([beacon, single, pair]))
+    per.detect_polling("timestamps", groupby="edges")
+
+    results = per.data.groupby("edges")["p_value"].first()
+    assert len(per.data) == 63
+    assert results["beacon"] < 0.01
+    assert results["single"] == 1
+    assert results["pair"] == pytest.approx(1)
 
 
 ## ########### ##
