@@ -4,8 +4,11 @@
 # license information.
 # --------------------------------------------------------------------------
 """Unit tests for Folium wrapper."""
+
 import html
+import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -24,9 +27,6 @@ import pytest_check as check
 from msticpy.datamodel.entities import GeoLocation, Host, IpAddress
 from msticpy.vis.foliummap import (
     FoliumMap,
-    _create_marker_text,
-    _get_popup_text,
-    _get_tooltip_text,
     get_center_geo_locs,
     get_center_ip_entities,
     get_map_center,
@@ -323,11 +323,26 @@ def test_folium_entity_text_escapes_data() -> None:
     marker = '<inert data-marker="${folium}">value</inert>'
     ip_entity = IpAddress(
         Address=marker,
-        Location=GeoLocation(City=marker, CountryCode=marker),
+        Location=GeoLocation(
+            Latitude=1.0,
+            Longitude=2.0,
+            City=marker,
+            CountryCode=marker,
+        ),
         AdditionalData={marker: marker},
     )
+    folium_map = FoliumMap()
+    folium_map.add_ip_cluster([ip_entity])
+    serialized = folium_map.folium_map.get_root().render()
+    popup = re.search(
+        r"var html_\w+ = \$\(`<div[^>]*>(.*?)</div>`\)\[0\];",
+        serialized,
+        re.DOTALL,
+    )
+    tooltip = re.search(r"bindTooltip\(\s*`<div>(.*?)</div>`\s*,", serialized, re.DOTALL)
 
-    for rendered in (_get_tooltip_text(ip_entity), _get_popup_text(ip_entity)):
+    assert popup and tooltip
+    for rendered in (popup.group(1), tooltip.group(1)):
         assert marker not in rendered
         assert "&lt;inert data-marker=&quot;&#36;{folium}&quot;&gt;" in rendered
 
@@ -358,27 +373,35 @@ def test_plot_map_serializes_escaped_marker_text(
         tooltip_columns=[marker],
     )
     serialized = folium_map.folium_map.get_root().render()
-    feature_groups = [
-        child
-        for child in folium_map.folium_map._children.values()
-        if isinstance(child, folium.FeatureGroup)
-    ]
-    escaped_marker = (
-        "&lt;inert data-marker=&quot;&#36;{folium}"
-        f"{escaped_delimiters}&lt;/script&gt;"
+    popup = re.search(
+        r"var html_\w+ = \$\(`<div[^>]*>(.*?)</div>`\)\[0\];",
+        serialized,
+        re.DOTALL,
     )
+    tooltip = re.search(r"bindTooltip\(\s*`<div>(.*?)</div>`\s*,", serialized, re.DOTALL)
+    layer_name = re.search(
+        r'overlays\s*:\s*\{\s*"((?:\\.|[^"])*)"\s*:\s*feature_group_\w+,',
+        serialized,
+    )
+    escaped_marker = (
+        "&lt;inert data-marker=&quot;&#36;"
+        f"{{folium}}{escaped_delimiters}&lt;/script&gt;"
+    )
+    expected_marker_text = f"{marker}: {marker}"
 
+    assert popup and tooltip and layer_name
     assert marker not in serialized
     assert "${folium}" not in serialized
-    assert "&lt;inert data-marker=&quot;&#36;{folium}" in serialized
-    assert escaped_marker in serialized
-    assert any(escaped_marker in group.layer_name for group in feature_groups)
-
-    row_text = _create_marker_text(data.iloc[0], [marker])
-    assert marker not in row_text
-    assert "`" not in row_text
-    assert "\\" not in row_text
-    assert html.unescape(row_text) == f"{marker}: {marker}"
+    for rendered in (popup.group(1), tooltip.group(1)):
+        assert escaped_marker in rendered
+        assert "`" not in rendered
+        assert "\\" not in rendered
+        assert html.unescape(rendered.strip()) == expected_marker_text
+    rendered_layer_name = json.loads(f'"{layer_name.group(1)}"')
+    assert escaped_marker in rendered_layer_name
+    assert "`" not in rendered_layer_name
+    assert "\\" not in rendered_layer_name
+    assert html.unescape(rendered_layer_name) == marker
 
 
 def test_create_marker_preserves_explicit_rich_html() -> None:
@@ -386,14 +409,9 @@ def test_create_marker_preserves_explicit_rich_html() -> None:
     marker = FoliumMap.create_marker(
         (1.0, 2.0), tooltip="<b>trusted tooltip</b>", popup="<i>trusted popup</i>"
     )
+    folium_map = FoliumMap()
+    marker.add_to(folium_map.folium_map)
+    serialized = folium_map.folium_map.get_root().render()
 
-    assert any(
-        getattr(child, "text", None) == "<b>trusted tooltip</b>"
-        for child in marker._children.values()
-    )
-    assert any(
-        getattr(html_child, "data", None) == "<i>trusted popup</i>"
-        for child in marker._children.values()
-        if hasattr(child, "html")
-        for html_child in child.html._children.values()
-    )
+    assert "<b>trusted tooltip</b>" in serialized
+    assert "<i>trusted popup</i>" in serialized

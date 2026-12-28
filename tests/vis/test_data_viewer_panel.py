@@ -19,8 +19,6 @@ try:
     from msticpy.vis.data_viewer_panel import (
         DataTableColumnChooser,
         DataViewer,
-        _display_column_details,
-        _format_value,
     )
 except ImportError:
     _PANEL_AVAILABLE = False
@@ -103,7 +101,9 @@ def test_datatable_column_chooser(dataframe):
 )
 def test_column_value_formatting_escapes_data(value: object) -> None:
     """Escape scalar and nested values rendered in detail panes."""
-    rendered = _format_value(value)
+    viewer = DataViewer(pd.DataFrame({"Value": [value]}), detail_cols=["Value"])
+    rendered = viewer.data_table.row_content(pd.Series({"Value": value})).object
+
     assert "<inert" not in rendered
     assert "&lt;inert data-marker=&quot;" in rendered
 
@@ -112,9 +112,12 @@ def test_column_value_formatting_escapes_data(value: object) -> None:
 def test_column_detail_labels_are_escaped() -> None:
     """Escape data-derived column labels in detail panes."""
     marker = '<inert data-marker="column">value</inert>'
-    pane = _display_column_details(
-        pd.Series({marker: marker, "Count": 42}), [marker, "Count"]
+    row = pd.Series({marker: marker, "Count": 42})
+    viewer = DataViewer(
+        row.to_frame().T,
+        detail_cols=[marker, "Count"],
     )
+    pane = viewer.data_table.row_content(row)
 
     assert marker not in pane.object
     assert "&lt;inert data-marker=&quot;column&quot;&gt;value&lt;/inert&gt;" in pane.object
