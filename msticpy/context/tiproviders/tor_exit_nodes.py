@@ -15,9 +15,9 @@ requests per minute for the account type that you have.
 
 from __future__ import annotations
 
-import contextlib
+import logging
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from typing import Any, ClassVar
 
@@ -34,6 +34,8 @@ from .ti_provider_base import ResultSeverity, TIProvider
 __version__ = VERSION
 __author__ = "Ian Hellen"
 
+logger: logging.Logger = logging.getLogger(__name__)
+
 
 @export
 class Tor(TIProvider):
@@ -46,39 +48,50 @@ class Tor(TIProvider):
     )
 
     _QUERIES: ClassVar[dict[str, Any]] = {"ipv4": None, "ipv6": None}
-    _nodelist: ClassVar[dict[str, dict[str, str]]] = {}
-    _last_cached: datetime = datetime.min
+    _nodelist: ClassVar[dict[str, dict[str, Any]]] = {}
+    _UPDATE_INTERVAL: ClassVar[timedelta] = timedelta(days=2)
+    _RETRY_INTERVAL: ClassVar[timedelta] = timedelta(minutes=5)
+    _next_update: ClassVar[datetime] = datetime.min.replace(tzinfo=timezone.utc)
     _cache_lock = Lock()
 
     @classmethod
     def _check_and_get_nodelist(cls: type[Self]) -> None:
-        """Pull down Tor exit node list and save to internal attribute."""
-        if cls._cache_lock.locked():
-            return
-        now: datetime = datetime.now(timezone.utc)
-        if not cls._nodelist or (now - cls._last_cached).days > 1:
-            with contextlib.suppress(ConnectionError):
-                resp: httpx.Response = httpx.get(
-                    cls._BASE_URL,
-                    timeout=get_http_timeout(),
-                    headers=mp_ua_header(),
+        """Download the Tor exit node list if it is missing or out of date."""
+        # Hold the lock during the download so that parallel lookups wait for the list
+        with cls._cache_lock:
+            now: datetime = datetime.now(timezone.utc)
+            if now < cls._next_update:
+                return
+            nodelist: dict[str, dict[str, Any]] = dict(
+                cls._tor_splitter(cls._download_list(cls._BASE_URL)),
+            )
+            if not nodelist and not cls._nodelist:
+                node_dict: dict[str, Any] = {"ExitNode": True, "LastStatus": now}
+                nodelist = dict.fromkeys(
+                    cls._download_list(cls._ALT_URL).split(),
+                    node_dict,
                 )
-                tor_raw_list: str = resp.content.decode()
-                with cls._cache_lock:
-                    cls._nodelist = dict(cls._tor_splitter(tor_raw_list))
-                    cls._last_cached = datetime.now(timezone.utc)
-        if not cls._nodelist:
-            with contextlib.suppress(ConnectionError):
-                resp = httpx.get(
-                    cls._ALT_URL,
-                    timeout=get_http_timeout(),
-                    headers=mp_ua_header(),
-                )
-                tor_raw_list = resp.content.decode()
-                with cls._cache_lock:
-                    node_dict: dict[str, Any] = {"ExitNode": True, "LastStatus": now}
-                    cls._nodelist = dict.fromkeys(tor_raw_list.split("\n"), node_dict)
-                    cls._last_cached = datetime.now(timezone.utc)
+            if nodelist:
+                cls._nodelist = nodelist
+                cls._next_update = now + cls._UPDATE_INTERVAL
+            else:
+                # Keep any list that we already have and don't retry on every lookup
+                cls._next_update = now + cls._RETRY_INTERVAL
+
+    @staticmethod
+    def _download_list(url: str) -> str:
+        """Return the content of `url`, or an empty string if the download fails."""
+        try:
+            resp: httpx.Response = httpx.get(
+                url,
+                timeout=get_http_timeout(),
+                headers=mp_ua_header(),
+            )
+            resp.raise_for_status()
+        except httpx.HTTPError as err:
+            logger.warning("Could not download Tor exit nodes from %s: %s", url, err)
+            return ""
+        return resp.text
 
     @staticmethod
     def _tor_splitter(node_list: str) -> Iterable[tuple[str, dict[str, Any]]]:
@@ -128,8 +141,7 @@ class Tor(TIProvider):
             The returned results.
 
         """
-        if not self._nodelist:
-            self._check_and_get_nodelist()
+        self._check_and_get_nodelist()
         result: dict[str, Any] = self._check_ioc_type(
             ioc=ioc,
             ioc_type=ioc_type,
@@ -140,7 +152,8 @@ class Tor(TIProvider):
         result["Result"] = bool(self._nodelist)
         result["Reference"] = self._BASE_URL
 
-        if result["Status"] and not bool(self._nodelist):
+        if not result["Status"] and not self._nodelist:
+            result["Details"] = "Could not download the Tor exit node list."
             result["Status"] = LookupStatus.QUERY_FAILED.value
 
         if result["Status"]:

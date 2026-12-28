@@ -116,7 +116,7 @@ class SentinelBookmarksMixin(SentinelUtilsMixin):
             bookmark_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if response.is_success:
