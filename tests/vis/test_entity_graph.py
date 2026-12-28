@@ -15,7 +15,7 @@ except ImportError:
 
     Figure = LayoutDOM
 
-from msticpy.datamodel.entities import Alert, Entity, Incident
+from msticpy.datamodel.entities import Alert, Entity, Host, Incident, IpAddress
 
 # pylint: disable=unused-import
 from msticpy.vis import mp_pandas_plot  # noqa: F401
@@ -116,6 +116,46 @@ def test_entity_graph_incident():
     graph = EntityGraph(incident)
     assert len(graph.alertentity_graph.nodes()) == 4
     assert "Incident: Sample Incident" in graph.alertentity_graph.nodes()
+
+
+def test_entity_graph_incident_shared_entities():
+    """Test entities already in an alert are not also linked to the incident."""
+
+    def _shared_entities():
+        return [
+            Host(HostName="host1"),
+            Host(HostName="host2"),
+            IpAddress(Address="10.0.0.1"),
+            IpAddress(Address="10.0.0.2"),
+        ]
+
+    shared_alert = Alert(DisplayName="Test Alert")
+    shared_alert.Entities = _shared_entities()
+    shared_incident = Incident(DisplayName="Test Incident")
+    shared_incident.Alerts = [shared_alert]
+    shared_incident.Entities = [*_shared_entities(), Host(HostName="host3")]
+
+    graph = EntityGraph(shared_incident).alertentity_graph
+
+    # Only the alert and the entity that is not in the alert
+    assert set(graph.neighbors(shared_incident.name_str)) == {
+        shared_alert.name_str,
+        "host3",
+    }
+    # Creating the graph does not change the incident
+    assert len(shared_incident.Entities) == 5
+
+
+@pytest.mark.parametrize("alerts", [{}, {"Alerts": []}], ids=["missing", "empty"])
+def test_entity_graph_incident_no_alerts(alerts):
+    """Test entities are linked to an incident that has no alerts."""
+    no_alerts = {key: val for key, val in inc.items() if key != "Alerts"}
+    graph = EntityGraph(pd.DataFrame([{**no_alerts, **alerts}])).alertentity_graph
+
+    assert set(graph.neighbors("Incident: Sample Incident")) == {
+        "demo",
+        "CONTOSO\\auser",
+    }
 
 
 def test_entity_alert_graph():
