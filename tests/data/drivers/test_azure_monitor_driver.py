@@ -406,6 +406,16 @@ def test_queries(az_connect, read_schema, monkeypatch):
     check.is_instance(results, pd.DataFrame)
     check.equal(len(results), 3)
 
+    # offsets from the current time
+    for offset, hours in (("-12h", 12), (-10, 240)):
+        query_prov.Azure.list_azure_activity_for_ip(
+            ip_address_list=["192.1.2.3"], start=offset, end=0
+        )
+        query_ws_args = query_prov._query_provider._query_client.query_workspace_args
+        start, end = query_ws_args["timespan"]
+        check.almost_equal((end - start) / timedelta(hours=hours), 1, abs=0.001)
+        check.is_in(f"datetime({start.isoformat()})", query_ws_args["query"])
+
     # Fail due to service errors
     with pytest.raises(MsticpyDataQueryError):
         query_prov.exec_query("HttpResponseError")

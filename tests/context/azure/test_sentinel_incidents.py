@@ -4,10 +4,12 @@
 # license information.
 # --------------------------------------------------------------------------
 """Azure Sentinel unit tests."""
+import json
 import re
 from typing import List
 
 import pandas as pd
+import pytest
 import respx
 
 # pylint: disable=redefined-outer-name, unused-import, no-name-in-module
@@ -197,3 +199,69 @@ def test_sent_incident_create(sent_loader):
         201, json=_INCIDENT["value"][0]
     )
     sent_loader.create_incident(title="Test Incident", severity="Low")
+
+
+_INCIDENT_ID = "13ffba29-971c-4d70-9cb4-ddd0ec1bbb84"
+_BOOKMARK_ID = "97446b1b-26cf-4034-832b-895da135c535"
+# Includes a non-breaking space, which is common in copied text.
+_TEXT = 'Owner\'s "server"\u00a0- check'
+
+
+def _mock_incident_put():
+    """Mock the incident APIs and return the route for PUT requests."""
+    respx.get(re.compile(r"https://management\.azure\.com/.*")).respond(
+        200, json=_INCIDENT
+    )
+    return respx.put(re.compile(r"https://management\.azure\.com/.*")).respond(
+        200, json=_INCIDENT["value"][0]
+    )
+
+
+@pytest.mark.parametrize(
+    "method, kwargs, expected",
+    [
+        (
+            "create_incident",
+            {"title": "Test", "severity": "Low", "description": _TEXT},
+            {"title": "Test", "severity": "Low", "status": "New", "description": _TEXT},
+        ),
+        (
+            "update_incident",
+            {"incident_id": _INCIDENT_ID, "update_items": {"description": _TEXT}},
+            {"description": _TEXT, "title": "Test Incident", "status": "New"},
+        ),
+        (
+            "post_comment",
+            {"incident_id": _INCIDENT_ID, "comment": _TEXT},
+            {"message": _TEXT},
+        ),
+    ],
+)
+@respx.mock
+def test_sent_incident_json_body(sent_loader, method, kwargs, expected):
+    """Test that incident details are sent as valid JSON."""
+    put = _mock_incident_put()
+    getattr(sent_loader, method)(**kwargs)
+    assert json.loads(put.calls[0].request.content)["properties"] == expected
+
+
+@pytest.mark.parametrize(
+    "method, kwargs",
+    [
+        (
+            "create_incident",
+            {"title": "Test", "severity": "Low", "bookmarks": [_BOOKMARK_ID]},
+        ),
+        (
+            "add_bookmark_to_incident",
+            {"incident": _INCIDENT_ID, "bookmark": _BOOKMARK_ID},
+        ),
+    ],
+)
+@respx.mock
+def test_sent_incident_bookmark_json_body(sent_loader, method, kwargs):
+    """Test that the link to a bookmark is sent as valid JSON."""
+    put = _mock_incident_put()
+    getattr(sent_loader, method)(**kwargs)
+    properties = json.loads(put.calls[-1].request.content)["properties"]
+    assert properties["relatedResourceId"].endswith(f"/bookmarks/{_BOOKMARK_ID}")

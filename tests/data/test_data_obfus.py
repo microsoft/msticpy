@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Dict, Iterable
 
+import numpy as np
 import pandas as pd
 import pytest
 import pytest_check as check
@@ -51,8 +52,11 @@ _TEST_DATA: Dict[str, Iterable] = {
         ("127.000.000.001", False),
         ("0.0.0.0", False),  # nosec
         ("10.1.23.456", True),
+        ("172.16.23.456", True),
+        ("172.31.23.456", True),
+        ("172.15.23.456", True),
+        ("172.32.23.456", True),
         ("17.16.23.456", True),
-        ("17.1.23.456", True),
         ("192.168.1.20", True),
         ("1.1.1.1", True),
     ],
@@ -128,10 +132,11 @@ def test_hash_ip(test_input, expected):
         return
     if test_input.startswith("10."):
         check.is_true(result.startswith("10."))
-    if test_input.startswith("17.16."):
-        check.is_true(result.startswith("17.16."))
-    if test_input.startswith("17.1."):
-        check.is_false(result.startswith("17.1."))
+    if test_input.startswith(("172.16.", "172.31.")):
+        check.equal(result.split(".")[:2], test_input.split(".")[:2])
+    if test_input.startswith(("172.15.", "172.32.", "17.16.")):
+        # not in the private range 172.16.0.0/12
+        check.not_equal(result.split(".")[:2], test_input.split(".")[:2])
     if test_input.startswith("192.168"):
         check.is_true(result.startswith("192.168"))
     if test_input == "1.1.1.1":
@@ -210,6 +215,52 @@ def test_obfuscate_df():
         # number of unchanged might be one less since some SIDs are not hashed
         check.is_true(len(comp_uc) in [n_unchanged, n_unchanged + 1])
         check.is_true(len(comp_ch) in [n_changed, n_changed - 1])
+
+
+def test_mask_df_null_column():
+    """Test that "null" empties the column in the output and keeps the input."""
+    data = pd.DataFrame({"Secret": ["first", "second"], "Other": ["a", "b"]})
+    original = data.copy()
+
+    out_df = data_obfus.mask_df(data, column_map={"Secret": "null"})
+
+    check.is_true(out_df["Secret"].isna().all())
+    check.equal(out_df["Other"].to_list(), ["a", "b"])
+    pd.testing.assert_frame_equal(data, original)
+
+
+@pytest.mark.parametrize("missing", [None, np.nan, pd.NA])
+@pytest.mark.parametrize(
+    "col_type, value",
+    [
+        ("uuid", "b53bdbb0-d4ae-48b1-9b78-bc6cad35b95f"),
+        ("ip", "93.165.156.37"),
+        ("str", "string"),
+        ("dict", {"a": "name"}),
+        ("list", ["a", "b"]),
+        ("sid", "S-1-5-21-996632719-2361334927-4038480536-500"),
+        ("acct", "someone@domain.com"),
+        ("@.", "someone@domain.com"),
+        (None, "string"),
+    ],
+)
+def test_mask_df_missing_values(col_type, value, missing):
+    """Test that missing values stay missing and do not prevent masking."""
+    data = pd.DataFrame({"Item": pd.Series([value, missing], dtype="object")})
+
+    out_df = data_obfus.mask_df(data, column_map={"Item": col_type})
+
+    check.not_equal(out_df["Item"].iloc[0], value)
+    check.is_instance(out_df["Item"].iloc[0], type(value))
+    check.is_true(pd.isna(out_df["Item"].iloc[1]))
+
+
+def test_mask_df_no_rows():
+    """Test masking of data without any rows."""
+    data = pd.DataFrame({"Account": [], "SubjectUserSid": [], "Other": []})
+    out_df = data_obfus.mask_df(data)
+    check.equal(out_df.shape, (0, 3))
+    check.equal(list(out_df.columns), list(data.columns))
 
 
 def test_pandas_accessor():

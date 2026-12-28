@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Azure Sentinel unit tests."""
+import json
 import re
 
 import pandas as pd
@@ -286,3 +287,42 @@ def test_sent_ti_metrics(sent_loader):
         200, json=_TI_METRICS
     )
     sent_loader.get_ti_metrics()
+
+
+@respx.mock
+def test_sent_ti_indicator_json_body(sent_loader):
+    """Test that new and updated indicators are sent as valid JSON."""
+    respx.get(re.compile(r"https://management\.azure\.com/.*")).respond(
+        200, json=_TI_RESULT
+    )
+    create = respx.post(re.compile(r"https://management\.azure\.com/.*")).respond(
+        200, json=_TI_RESULT
+    )
+    update = respx.put(re.compile(r"https://management\.azure\.com/.*")).respond(200)
+    # Includes a non-breaking space, which is common in copied text.
+    description = 'Owner\'s "server"\u00a0- check'
+
+    sent_loader.create_indicator(
+        indicator="1.1.1.1", ioc_type="ipv4", description=description
+    )
+    sent_loader.update_indicator(indicator_id="456", description=description)
+
+    for request in (create.calls[0].request, update.calls[0].request):
+        body = json.loads(request.content)
+        assert body["kind"] == "indicator"
+        assert body["properties"]["description"] == description
+
+
+@pytest.mark.parametrize("include_disabled", [True, False])
+@respx.mock
+def test_sent_ti_query_json_body(sent_loader, include_disabled):
+    """Test that the indicator query is sent as valid JSON."""
+    query = respx.post(re.compile(r"https://management\.azure\.com/.*")).respond(
+        200, json=_TI_RESULTS
+    )
+    sent_loader.query_indicators(include_disabled=include_disabled, min_confidence=10)
+    assert json.loads(query.calls[0].request.content) == {
+        "includeDisabled": include_disabled,
+        "maxConfidence": 100,
+        "minConfidence": 10,
+    }

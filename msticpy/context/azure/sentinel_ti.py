@@ -223,7 +223,7 @@ class SentinelTIMixin(SentinelUtilsMixin):
             ti_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if response.status_code not in (200, 201):
@@ -426,7 +426,7 @@ class SentinelTIMixin(SentinelUtilsMixin):
             ti_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data),
+            json=data,
             timeout=get_http_timeout(),
         )
         if response.status_code not in (200, 201):
@@ -604,7 +604,7 @@ class SentinelTIMixin(SentinelUtilsMixin):
             ti_url,
             headers=get_api_headers(self._token),
             params=params,
-            content=str(data_items),
+            json=data_items,
             timeout=get_http_timeout(),
         )
         if not response.is_success:
