@@ -420,3 +420,24 @@ def test_dataframe_missing_columns(ioc_extract):
         ioc_extract.extract_df(input_df, columns=columns)
     with pytest.raises(ValueError, match="nope not found"):
         ioc_extract.extract(data=input_df, columns=columns)
+
+
+@pytest.mark.parametrize(
+    "url, ioc_types, expected",
+    [
+        ("http://evil.example.com/a.exe", ["url"], {"url"}),
+        ("http://evil.example.com/a.exe", ["url", "ipv4"], {"url"}),
+        ("http://evil.example.com/a.exe", ["url", "dns"], {"url", "dns"}),
+        ("http://10.1.2.3/a.exe", ["url"], {"url"}),
+        ("http://10.1.2.3/a.exe", ["url", "dns"], {"url"}),
+        ("http://10.1.2.3/a.exe", ["url", "ipv4"], {"url", "ipv4"}),
+        ("hxxp://10[.]1[.]2[.]3/a.exe", ["url", "dns"], {"url"}),
+    ],
+)
+def test_url_host_only_returned_if_requested(ioc_extract, url, ioc_types, expected):
+    results = ioc_extract.extract(f"get {url}", ioc_types=ioc_types)
+    assert {ioc_type for ioc_type, iocs in results.items() if iocs} == expected
+
+    data = pd.DataFrame({"input": [f"get {url}"]})
+    df_results = ioc_extract.extract(data=data, columns=["input"], ioc_types=ioc_types)
+    assert set(df_results["IoCType"]) == expected
