@@ -118,6 +118,7 @@ Currently supported provider names are:
 - CrowdSec
 - AbuseIPDB
 - ScanMalware
+- NetAPI
 - VPNDetection
 
 .. code:: yaml
@@ -153,6 +154,9 @@ Currently supported provider names are:
       ScanMalware:
         Primary: True
         Provider: "ScanMalware"
+      NetAPI:
+        Primary: True
+        Provider: "NetAPI"
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
