@@ -402,6 +402,11 @@ class TestDataQuery(TestCase):
         self.assertEqual(ranges[-1][1], end)
         self.validate_time_ranges(ranges=ranges, delta=delta)
 
+        # Case where the time range is shorter than delta
+        end = start + delta / 2
+        ranges = _calc_split_ranges(start, end, delta)
+        self.assertEqual(ranges, [(start, end)])
+
     def test_split_queries(self):
         """Test queries split into time segments."""
         la_provider = self.la_provider
@@ -422,6 +427,15 @@ class TestDataQuery(TestCase):
             self.assertIn(e_time.isoformat(sep="T"), queries[idx])
         self.assertIn(start.isoformat(sep="T"), queries[0])
         self.assertIn(end.isoformat(sep="T"), queries[-1])
+
+        # A split period that is longer than the time range gives one query
+        for split_period in ("1D", "6h"):
+            result_queries = la_provider.all_queries.list_alerts(
+                "print", start=start, end=end, split_query_by=split_period
+            )
+            self.assertEqual(len(result_queries.split("\n\n")), 1)
+            self.assertIn(start.isoformat(sep="T"), result_queries)
+            self.assertIn(end.isoformat(sep="T"), result_queries)
 
     def test_split_queries_err(self):
         """Test queries split error conditions."""
