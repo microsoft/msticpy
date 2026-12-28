@@ -152,7 +152,7 @@ def _map_ip4_address(ip_addr: str) -> str:
             [ip_map[idx].get(byte, "1") for idx, byte in enumerate(ip_addr.split(".")[1:])]
         )
         return f"10.{ls_bytes}"
-    if ip_bytes[0] == 17 and (16 <= ip_bytes[1] <= 31):
+    if ip_bytes[0] == 172 and (16 <= ip_bytes[1] <= 31):
         # class B res private
         ls_bytes = ".".join(
             [ip_map[idx].get(byte, "1") for idx, byte in enumerate(ip_addr.split(".")[2:])]
