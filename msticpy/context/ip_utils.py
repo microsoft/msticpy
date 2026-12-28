@@ -387,7 +387,8 @@ def get_whois_df(  # noqa: PLR0913
             suffixes=("", "_whois"),
         )
         data[whois_col] = data[whois_data.columns].apply(lambda x: x.to_dict(), axis=1)
-        data[asn_col] = data["asn_description"]
+        # The column is missing if none of the addresses has ASN data
+        data[asn_col] = data["asn_description"] if "asn_description" in data else None
         if not all_columns:
             return data.drop(columns=whois_data.columns)
         return data
