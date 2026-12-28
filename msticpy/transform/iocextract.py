@@ -138,7 +138,15 @@ class IoCExtract:
 
     IPV4_REGEX = r"(?P<ipaddress>(?:[0-9]{1,3}\.){3}[0-9]{1,3})"
     IPV4_DF_REGEX = r"(?P<ipaddress>(?:[0-9]{1,3}\[?\.\]?){3}[0-9]{1,3})"
-    IPV6_REGEX = r"(?<![:.\w])(?:[A-F0-9]{0,4}:){2,7}[A-F0-9]{0,4}(?![:.\w])"
+    # Either 8 groups or fewer groups and one "::". Without this check, times
+    # such as 10:20:30 and MAC addresses would match.
+    IPV6_REGEX = r"""
+            (?<![:.\w])
+            (?:
+                (?:[A-F0-9]{1,4}:){7}[A-F0-9]{1,4}
+                |(?:(?:[A-F0-9]{1,4}:){1,7}|:)(?:(?::[A-F0-9]{1,4}){1,7}|:)
+            )
+            (?![:.\w])"""
     DNS_REGEX = r"((?=[a-z0-9-]{1,63}\.)[a-z0-9]+(-[a-z0-9]+)*\.){1,126}[a-z]{2,63}"
     DNS_DF_REGEX = (
         r"((?=[a-z0-9-]{1,63}\[?\.\]?)[a-z0-9]+(-[a-z0-9]+)*\[?\.\]?){1,126}[a-z]{2,63}"
