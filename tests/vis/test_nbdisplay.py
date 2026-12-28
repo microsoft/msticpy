@@ -11,7 +11,8 @@ import pandas as pd
 import pytest
 import pytest_check as check
 
-from msticpy.vis.nbdisplay import display_logon_data
+from msticpy.vis import nbdisplay
+from msticpy.vis.nbdisplay import display_logon_data, format_logon
 
 from ..unit_test_lib import exec_notebook, get_test_data_path
 
@@ -43,3 +44,42 @@ def test_display_logon():
     check.is_not_none(win_logon_df)
     display_logon_data(win_logon_df)
     display_logon_data(win_logon_df.iloc[0])
+
+
+@pytest.mark.parametrize("as_dataframe", [False, True])
+@pytest.mark.parametrize("os_family", ["Windows", "Linux"])
+def test_format_logon_escapes_event_data(
+    as_dataframe: bool, os_family: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Escape event data rendered by the logon HTML formatter."""
+    marker = '<inert data-marker="logon">value</inert>'
+    row = pd.Series(
+        {
+            "TargetUserName": marker,
+            "TargetDomainName": marker,
+            "TimeGenerated": marker,
+            "LogonType": marker,
+            "TargetUserSid": f"{marker}500",
+            "audit_user": marker,
+            "TargetLogonId": marker,
+            "SubjectDomainName": marker,
+            "SubjectUserName": marker,
+            "LogonProcessName": marker,
+            "AuthenticationPackageName": marker,
+            "IpAddress": marker,
+            "WorkstationName": marker,
+            "Status": marker,
+        }
+    )
+    event = pd.DataFrame([row]) if as_dataframe else row
+    formatted = format_logon(event, os_family=os_family)
+    rendered = formatted.data
+
+    assert marker not in rendered
+    assert "&lt;inert data-marker=&quot;logon&quot;&gt;value&lt;/inert&gt;" in rendered
+
+    displayed = []
+    monkeypatch.setattr(nbdisplay, "display", displayed.append)
+    display_logon_data(event, os_family=os_family)
+    assert displayed
+    assert marker not in displayed[0].data

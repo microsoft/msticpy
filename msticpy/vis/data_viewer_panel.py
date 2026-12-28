@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import html
 from collections.abc import Callable, Iterable
 from functools import partial
 from pprint import pformat
@@ -234,8 +235,12 @@ class DataTableColumnChooser:
 
 # RowFunction display
 _ROW_FORMAT_FUNCS = {
-    (dict, list): lambda value, width: f"<pre>{pformat(value, width=width)}</pre>",
-    str: lambda value, width: "<br>".join(wrap(value, width=width)),
+    (dict, list): lambda value, width: (
+        f"<pre>{html.escape(pformat(value, width=width), quote=True)}</pre>"
+    ),
+    str: lambda value, width: "<br>".join(
+        html.escape(line, quote=True) for line in wrap(value, width=width)
+    ),
 }
 # expand
 _FORMATTERS = {
@@ -247,7 +252,10 @@ _FORMATTERS = {
 
 def _format_value(value: Any, width=150) -> str:
     """Apply format function to column cell."""
-    return _FORMATTERS.get(type(value), _FORMATTERS[str])(value, width)
+    formatter = _FORMATTERS.get(type(value))
+    if formatter:
+        return formatter(value, width)
+    return html.escape(str(value), quote=True)
 
 
 TD_ALIGN = """
@@ -262,7 +270,8 @@ def _display_column_details(
 ) -> pn.pane.HTML:
     """Return HTML pane with formatted row columns."""
     display_text = "".join(
-        f"<tr><td><b>{column}</b></td><td>{_format_value(row[column], width=width)}</td></tr>"
+        f"<tr><td><b>{html.escape(str(column), quote=True)}</b></td>"
+        f"<td>{_format_value(row[column], width=width)}</td></tr>"
         for column in columns
     )
     return pn.pane.HTML(

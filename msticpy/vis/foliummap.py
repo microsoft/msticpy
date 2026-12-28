@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import contextlib
+import html
 import itertools
 import math
 import statistics as stats
@@ -586,7 +587,7 @@ def decode_geohash_collection(geohashes: Iterable[str]) -> list[tuple[float, flo
 def _get_tooltip_text(ip_entity: IpAddress) -> str:
     """Return tooltip text for marker."""
     return "<br>".join(
-        str(line)
+        _escape_marker_text(line)
         for line in [
             ip_entity.Address,
             (
@@ -607,7 +608,7 @@ def _get_tooltip_text(ip_entity: IpAddress) -> str:
 def _get_popup_text(ip_entity: IpAddress) -> str:
     """Return popup text for marker."""
     return "<br>".join(
-        str(line)
+        _escape_marker_text(line)
         for line in [
             ip_entity.Address,
             *(list(ip_entity.Location.properties.values() if ip_entity.Location else [])),
@@ -827,7 +828,7 @@ def plot_map(
             def_layer_color: str = _get_icon_layer_color(index)
             feature_group = _create_feature_group(
                 data=layer_df,
-                layer_name=str(layer),
+                layer_name=_escape_marker_text(layer),
                 def_layer_color=def_layer_color,
                 **static_kwargs,
             )
@@ -916,7 +917,14 @@ def _create_feature_group(
 
 def _create_marker_text(row: pd.Series, columns: list[str]) -> str:
     """Return HTML formatted text for tooltips and popups."""
-    return "<br>".join(f"{col}: {row[col]}" for col in columns)
+    return "<br>".join(
+        f"{_escape_marker_text(col)}: {_escape_marker_text(row[col])}" for col in columns
+    )
+
+
+def _escape_marker_text(value: Any) -> str:
+    """Escape data text for Folium HTML and JavaScript template literals."""
+    return html.escape(str(value), quote=True).replace("$", "&#36;")
 
 
 def _get_icon_layer_color(layer_index: int) -> str:

@@ -5,6 +5,7 @@
 # --------------------------------------------------------------------------
 """Module for SecurityAlert class."""
 
+import html
 import json
 from json import JSONDecodeError
 from typing import Any
@@ -85,11 +86,14 @@ class SecurityAlert(SecurityBase):
                 self.properties.get("DisplayName", "no alert name"),
             )
             entity = self.properties.get("CompromisedEntity", "unknown")
+            alert_id = html.escape(
+                str(self.properties.get("SystemAlertId", "unknown")), quote=True
+            )
             title = f"""
-            <h3>Alert: '{name}'</h3>
-            <b>Alert_time:</b> {start},
-            <b>Compr_entity:</b> {entity},
-            <b>Alert_id:</b> self.properties['SystemAlertId']
+            <h3>Alert: '{html.escape(str(name), quote=True)}'</h3>
+            <b>Alert_time:</b> {html.escape(str(start), quote=True)},
+            <b>Compr_entity:</b> {html.escape(str(entity), quote=True)},
+            <b>Alert_id:</b> {alert_id}
             """
         else:
             title = "Alert has no data."

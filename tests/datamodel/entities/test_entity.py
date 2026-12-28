@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Module docstring."""
+
 import json
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 import pytest_check as check
 
 from msticpy.datamodel import entities
-from msticpy.datamodel.entities import Alert, Host, IpAddress, OSFamily, Url
+from msticpy.datamodel.entities import Alert, Host, IpAddress, OSFamily, UnknownEntity, Url
 from msticpy.datamodel.soc.sentinel_alert import SentinelAlert
 from msticpy.init.pivot import Pivot
 
@@ -189,3 +190,35 @@ def test_sentinel_entity_creation():
     assert len(sent_alert_entity.properties) == 29
     assert "Search Query Results Overall Count" in sent_alert_entity.analytic
     assert sent_alert_entity.is_in_log_analytics
+
+
+def test_entity_html_escapes_properties_and_custom_type() -> None:
+    """Escape plain, nested, and additional entity data in HTML output."""
+    marker = '<inert data-marker="entity">value</inert>'
+    entity = UnknownEntity(
+        Type=f"<inert type={marker!r}>",
+        Name=marker,
+        Nested={marker: [marker]},
+        AdditionalData={marker: {"nested": marker}},
+    )
+
+    for rendered in (entity.to_html(), entity._repr_html_()):
+        assert marker not in rendered
+        assert "&lt;inert data-marker=&quot;entity&quot;&gt;value&lt;/inert&gt;" in rendered
+
+
+def test_alert_entity_html_escapes_summary_fields() -> None:
+    """Escape data-derived Alert entity summary fields."""
+    marker = '<inert data-marker="alert">value</inert>'
+    alert = Alert(
+        AlertDisplayName=marker,
+        StartTimeUtc=marker,
+        CompromisedEntity=marker,
+        SystemAlertId=marker,
+    )
+
+    rendered = alert.to_html()
+    assert marker not in rendered
+    assert (
+        rendered.count("&lt;inert data-marker=&quot;alert&quot;&gt;value&lt;/inert&gt;") == 4
+    )

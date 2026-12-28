@@ -18,11 +18,12 @@ from bokeh.layouts import LayoutDOM
 from vt.object import Object as VtObject
 
 from msticpy.context.vtlookupv3 import vtlookupv3
+from msticpy.context.vtlookupv3.vtfile_behavior import _format_widget_data
 
 # import this to make pandas plot accessors work
 # pylint: disable=unused import
 from msticpy.vis import mp_pandas_plot  # noqa: F401
-from msticpy.vis.vtobject_browser import VTObjectBrowser
+from msticpy.vis.vtobject_browser import VTObjectBrowser, _summary_html
 
 from ..unit_test_lib import get_test_data_path
 
@@ -393,6 +394,46 @@ def test_get_object_browser(vt_client: VTLookupV3):
         vt_browser._current_data.iloc[0].id,
         "03bd9a94482f180bb047626cb2f27ccf8daa0e201345480b43585580e09c311b",
     )
+
+
+def test_vt_browser_summary_escapes_provider_data() -> None:
+    """Escape VirusTotal summary fields rendered in widget HTML."""
+    marker = '<inert data-marker="vt-summary">value</inert>'
+    rendered = _summary_html(
+        marker, {"sha256": marker, "meaningful_name": marker, "names": marker, "magic": marker}
+    )
+
+    assert marker not in rendered
+    assert (
+        rendered.count("&lt;inert data-marker=&quot;vt-summary&quot;&gt;value&lt;/inert&gt;")
+        == 4
+    )
+
+
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        (
+            [{'<inert data-marker="column">': '<inert data-marker="value">'}],
+            "&lt;inert",
+        ),
+        ([{"value": {"<inert key>": "<inert nested-dict>"}}], "&lt;inert"),
+        ([{"value": ["<inert nested-list>"]}], "&lt;inert"),
+        ([{("<inert tuple-column>", "nested"): "<inert tuple-value>"}], "&lt;inert"),
+        ([{"missing": float("nan")}], "nan"),
+        ([{"missing": None}], "None"),
+        ([{"missing": pd.NA}], "&lt;NA&gt;"),
+        ([{"missing": pd.NaT}], "NaT"),
+        (['<inert data-marker="list">'], "&lt;inert"),
+        ({"nested": ['<inert data-marker="fallback">']}, "&lt;inert"),
+    ],
+)
+def test_vt_behavior_widget_data_escapes_content(data: Any, expected: str) -> None:
+    """Escape table, nested, label, list, and fallback VirusTotal data."""
+    rendered = _format_widget_data(data)
+
+    assert "<inert" not in rendered
+    assert expected in rendered
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")

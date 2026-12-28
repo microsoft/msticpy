@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """Module docstring."""
+
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +16,12 @@ try:
     import panel as pn
 
     _PANEL_AVAILABLE = True
-    from msticpy.vis.data_viewer_panel import DataTableColumnChooser, DataViewer
+    from msticpy.vis.data_viewer_panel import (
+        DataTableColumnChooser,
+        DataViewer,
+        _display_column_details,
+        _format_value,
+    )
 except ImportError:
     _PANEL_AVAILABLE = False
 
@@ -84,3 +90,32 @@ def test_datatable_column_chooser(dataframe):
     check.equal(len(col_subset), len(dt_col.selected_columns))
     for col in col_subset:
         check.is_in(col, dt_col.selected_columns)
+
+
+@pytest.mark.skipif(not _PANEL_AVAILABLE, reason="panel not installed")
+@pytest.mark.parametrize(
+    "value",
+    [
+        '<inert data-marker="scalar">value</inert>',
+        {"nested": '<inert data-marker="dict">value</inert>'},
+        ['<inert data-marker="list">value</inert>'],
+    ],
+)
+def test_column_value_formatting_escapes_data(value: object) -> None:
+    """Escape scalar and nested values rendered in detail panes."""
+    rendered = _format_value(value)
+    assert "<inert" not in rendered
+    assert "&lt;inert data-marker=&quot;" in rendered
+
+
+@pytest.mark.skipif(not _PANEL_AVAILABLE, reason="panel not installed")
+def test_column_detail_labels_are_escaped() -> None:
+    """Escape data-derived column labels in detail panes."""
+    marker = '<inert data-marker="column">value</inert>'
+    pane = _display_column_details(
+        pd.Series({marker: marker, "Count": 42}), [marker, "Count"]
+    )
+
+    assert marker not in pane.object
+    assert "&lt;inert data-marker=&quot;column&quot;&gt;value&lt;/inert&gt;" in pane.object
+    assert "<td>42</td>" in pane.object

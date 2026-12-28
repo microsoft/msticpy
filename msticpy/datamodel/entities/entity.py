@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import pprint
 import typing
@@ -286,8 +287,8 @@ class Entity(ABC, Node):
             HTML representation of entity
 
         """
-        e_text = str(self)
-        e_type = self.Type
+        e_text = html.escape(str(self), quote=True)
+        e_type = html.escape(str(self.Type), quote=True)
         e_text = e_text.replace("\n", "<br>").replace(" ", "&nbsp;")
         return f"<h3>{e_type}</h3>{e_text}"
 

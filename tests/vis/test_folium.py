@@ -23,6 +23,9 @@ import pytest_check as check
 from msticpy.datamodel.entities import GeoLocation, Host, IpAddress
 from msticpy.vis.foliummap import (
     FoliumMap,
+    _create_marker_text,
+    _get_popup_text,
+    _get_tooltip_text,
     get_center_geo_locs,
     get_center_ip_entities,
     get_map_center,
@@ -312,3 +315,68 @@ def test_plot_map(plot_test, geo_loc_df):
         # test pd accessor
         folium_map_from_pd = geo_loc_df.mp_plot.folium_map(**plot_kwargs)
         check.equal(len(geo_loc_df), len(folium_map_from_pd.locations))
+
+
+def test_folium_entity_text_escapes_data() -> None:
+    """Escape IP entity fields used in Folium popups and tooltips."""
+    marker = '<inert data-marker="${folium}">value</inert>'
+    ip_entity = IpAddress(
+        Address=marker,
+        Location=GeoLocation(City=marker, CountryCode=marker),
+        AdditionalData={marker: marker},
+    )
+
+    for rendered in (_get_tooltip_text(ip_entity), _get_popup_text(ip_entity)):
+        assert marker not in rendered
+        assert "&lt;inert data-marker=&quot;&#36;{folium}&quot;&gt;" in rendered
+
+
+def test_plot_map_serializes_escaped_marker_text() -> None:
+    """Escape labels and values in the serialized Folium JavaScript."""
+    marker = '<inert data-marker="${folium}`\\</script>">value</inert>'
+    data = pd.DataFrame(
+        [{"Latitude": 1.0, "Longitude": 2.0, "Layer": marker, marker: marker}]
+    )
+
+    folium_map = plot_map(
+        data,
+        lat_column="Latitude",
+        long_column="Longitude",
+        layer_column="Layer",
+        popup_columns=[marker],
+        tooltip_columns=[marker],
+    )
+    serialized = folium_map.folium_map.get_root().render()
+    feature_groups = [
+        child
+        for child in folium_map.folium_map._children.values()
+        if isinstance(child, folium.FeatureGroup)
+    ]
+    escaped_marker = "&lt;inert data-marker=&quot;&#36;{folium}`\\&lt;/script&gt;"
+
+    assert marker not in serialized
+    assert "${folium}" not in serialized
+    assert "&lt;inert data-marker=&quot;&#36;{folium}" in serialized
+    assert "\\`\\\\&lt;/script&gt;" in serialized
+    assert any(escaped_marker in group.layer_name for group in feature_groups)
+
+    row_text = _create_marker_text(data.iloc[0], [marker])
+    assert marker not in row_text
+
+
+def test_create_marker_preserves_explicit_rich_html() -> None:
+    """Preserve trusted-rich-HTML passed directly to Folium marker API."""
+    marker = FoliumMap.create_marker(
+        (1.0, 2.0), tooltip="<b>trusted tooltip</b>", popup="<i>trusted popup</i>"
+    )
+
+    assert any(
+        getattr(child, "text", None) == "<b>trusted tooltip</b>"
+        for child in marker._children.values()
+    )
+    assert any(
+        getattr(html_child, "data", None) == "<i>trusted popup</i>"
+        for child in marker._children.values()
+        if hasattr(child, "html")
+        for html_child in child.html._children.values()
+    )

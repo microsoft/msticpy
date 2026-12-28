@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import html
 import pprint
 
 import ipywidgets as widgets
@@ -127,16 +128,16 @@ def _extract_summary(data: pd.DataFrame | None = None) -> dict[str, str]:
 def _summary_html(title: str, summary: dict[str, str]) -> str:
     """Return HTML formatted summary."""
     return f"""
-    <h3>{title}</h3>
+    <h3>{html.escape(str(title), quote=True)}</h3>
     <table>
     <tr>
-        <td>ID</td><td>{summary.get("sha256")}</td>
+        <td>ID</td><td>{html.escape(str(summary.get("sha256")), quote=True)}</td>
     </tr>
     <tr>
-        <td>Names</td><td>{summary.get("names")}</td>
+        <td>Names</td><td>{html.escape(str(summary.get("names")), quote=True)}</td>
     </tr>
     <tr>
-        <td>File Type</td><td>{summary.get("magic")}</td>
+        <td>File Type</td><td>{html.escape(str(summary.get("magic")), quote=True)}</td>
     </tr>
     </table>
     """
