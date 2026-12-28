@@ -460,6 +460,8 @@ def test_tor_exit_nodes(ti_lookup, monkeypatch):
     node_dict = {"ExitNode": True, "LastStatus": dt.datetime.now(dt.timezone.utc)}
     nodelist = {node: node_dict for node in _TOR_NODES}
     monkeypatch.setattr(Tor, "_nodelist", nodelist)
+    next_update = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    monkeypatch.setattr(Tor, "_next_update", next_update)
     # OFFLINE_TEST - End
     tor_prov = ti_lookup.loaded_providers["TorExitNodes"]
     tor_nodes = random.sample(list(tor_prov._nodelist.keys()), 4)  # nosec
