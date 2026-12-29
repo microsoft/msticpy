@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 """common.utility test class."""
+import keyword
 from pathlib import Path
 
 import pytest
@@ -192,3 +193,10 @@ def test_refang_ioc(ioc, ioc_type, expected):
 )
 def test_refang_ioc_reverses_defang_ioc(ioc, ioc_type):
     check.equal(utils.refang_ioc(utils.defang_ioc(ioc, ioc_type), ioc_type), ioc)
+
+
+def test_valid_pyname_keywords():
+    """Test that Python keywords are changed into legal identifiers."""
+    for name in ("class", "if", "None", "my name", "1st"):
+        check.is_true(utils.valid_pyname(name).isidentifier())
+        check.is_false(keyword.iskeyword(utils.valid_pyname(name)))

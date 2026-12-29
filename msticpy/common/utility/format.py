@@ -6,6 +6,7 @@
 """Formatting and checking functions."""
 
 import builtins
+import keyword
 import re
 import uuid
 from typing import Any
@@ -59,7 +60,7 @@ def valid_pyname(identifier: str) -> str:
 
     """
     builtin_names = set(dir(builtins))
-    if identifier in builtin_names:
+    if identifier in builtin_names or keyword.iskeyword(identifier):
         identifier = f"{identifier}_bi"
     identifier = re.sub("[^a-zA-Z0-9_]", "_", identifier)
     if identifier[0].isdigit():
