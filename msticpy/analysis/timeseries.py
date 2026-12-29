@@ -147,7 +147,9 @@ class MsticpyTimeSeriesAccessor:
 
         """
         anom_periods = extract_anomaly_periods(data=self._df, **kwargs)
-        return create_time_period_kqlfilter(anom_periods)
+        return create_time_period_kqlfilter(
+            anom_periods, time_column=kwargs.get("time_column", "TimeGenerated")
+        )
 
     def plot(self, **kwargs):
         """
@@ -420,7 +422,9 @@ def find_anomaly_periods(
     ]
 
 
-def create_time_period_kqlfilter(periods: dict[datetime, datetime]) -> str:
+def create_time_period_kqlfilter(
+    periods: dict[datetime, datetime], time_column: str = "TimeGenerated"
+) -> str:
     """
     Return KQL time filter expression from anomaly periods.
 
@@ -428,14 +432,19 @@ def create_time_period_kqlfilter(periods: dict[datetime, datetime]) -> str:
     ----------
     periods : Dict[datetime, datetime]
         Dict of start, end periods
+    time_column : str, optional
+        The name of the time column to filter on,
+        by default "TimeGenerated"
 
     Returns
     -------
     str
-        KQL filter clause
+        KQL filter clause. If there are no periods, the clause
+        matches no rows.
 
     """
-    time_column = "TimeGenerated"
+    if not periods:
+        return "| where false"
     time_brackets = [
         f"{time_column} between (datetime({start}) .. datetime({end}))"
         for start, end in periods.items()

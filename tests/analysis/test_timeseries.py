@@ -76,6 +76,22 @@ def test_kql_criteria(df_data):
     check.equal(count_words["between"], 3)
 
 
+def test_kql_criteria_time_column(df_data):
+    """Test that the KQL filter uses the name of the time column."""
+    expected = df_data.mp_timeseries.kql_periods()
+    kql = df_data.rename(columns={"TimeGenerated": "EventTime"}).mp_timeseries.kql_periods(
+        time_column="EventTime"
+    )
+    check.is_not_in("TimeGenerated", kql)
+    check.equal(kql, expected.replace("TimeGenerated", "EventTime"))
+
+
+def test_kql_criteria_no_anomalies(df_data):
+    """Test that the KQL filter is valid and matches nothing without anomalies."""
+    kql = df_data.assign(anomalies=0).mp_timeseries.kql_periods()
+    check.equal(kql, "| where false")
+
+
 def test_new_threshold(df_data):
     """Test applying new threshold."""
     old_anoms = len(df_data[df_data["anomalies"] == 1])
