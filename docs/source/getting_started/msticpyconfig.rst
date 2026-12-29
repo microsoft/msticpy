@@ -119,6 +119,7 @@ Currently supported provider names are:
 - AbuseIPDB
 - ScanMalware
 - VPNDetection
+- DarkEye
 
 .. code:: yaml
 
@@ -156,6 +157,16 @@ Currently supported provider names are:
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
+      DarkEye:
+        Args:
+          HIBRAuthKey: 1234567890
+          BreachHouseAuthKey: 1234567890
+        Primary: True
+        Provider: "DarkEye"
+
+.. note:: DarkEye covers two products: HaveIBeenRansom (``HIBRAuthKey``)
+   and Breach House (``BreachHouseAuthKey``). Each key is optional but at
+   least one is required. Only the products that have a key are queried.
 
 .. note:: You store values in the ``Args`` section as simple strings,
    as names of environment variables containing the value, or

@@ -110,6 +110,14 @@ TIProviders:
       AuthKey: *cred_key
     Primary: bool(default=False)
     Provider: "VPNDetection"
+  DarkEye:
+    Args:
+      # Each key is optional, but at least one is needed. A product without a key
+      # is not queried.
+      HIBRAuthKey: *cred_key_opt
+      BreachHouseAuthKey: *cred_key_opt
+    Primary: bool(default=False)
+    Provider: "DarkEye"
   RiskIQ:
     Primary: bool(default=True)
     Provider: "RiskIQ"

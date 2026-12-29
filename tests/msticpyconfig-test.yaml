@@ -74,6 +74,12 @@ TIProviders:
   VPNDetection:
     Primary: True
     Provider: "VPNDetection"
+  DarkEye:
+    Args:
+      HIBRAuthKey: "[PLACEHOLDER]"
+      BreachHouseAuthKey: "[PLACEHOLDER]"
+    Primary: True
+    Provider: "DarkEye"
   OpenPageRank:
     Args:
       AuthKey:
