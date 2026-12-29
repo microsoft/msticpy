@@ -15,7 +15,7 @@ import pytest
 import pytest_check as check
 
 from msticpy.common.timespan import TimeSpan
-from msticpy.data import QueryProvider
+from msticpy.data.core.data_providers import QueryProvider
 from msticpy.datamodel import entities
 from msticpy.init.pivot import Pivot
 

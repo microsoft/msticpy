@@ -65,7 +65,7 @@ Download progress is shown with a progress bar (not shown below).
 
 .. code:: ipython3
 
-    >>> from msticpy.data import QueryProvider
+    >>> from msticpy.data.core.data_providers import QueryProvider
     >>> mdr_data = QueryProvider("Mordor")
     >>> mdr_data.connect()
 
