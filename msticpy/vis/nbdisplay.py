@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import html
 from collections.abc import Mapping
 from typing import Any
 
@@ -248,9 +249,10 @@ def format_logon(
 def _fmt_single_row(logon_row: pd.Series, os_family: str) -> list[str]:
     """Format a pandas series logon record."""
     logon_record = [
-        f"<b>Account: </b>{logon_row['TargetUserName']}",
-        f"<b>Account Domain: </b>{logon_row['TargetDomainName']}",
-        f"<b>Logon Time: </b>{logon_row['TimeGenerated']}",
+        f"<b>Account: </b>{html.escape(str(logon_row['TargetUserName']), quote=True)}",
+        "<b>Account Domain: </b>"
+        f"{html.escape(str(logon_row['TargetDomainName']), quote=True)}",
+        f"<b>Logon Time: </b>{html.escape(str(logon_row['TimeGenerated']), quote=True)}",
     ]
 
     if os_family == "Windows":
@@ -259,15 +261,18 @@ def _fmt_single_row(logon_row: pd.Series, os_family: str) -> list[str]:
         if logon_type not in _WIN_LOGON_TYPE_MAP:
             logon_desc_idx = 0
         logon_record.append(
-            f"<b>Logon type: </b>{logon_type}" + f"({_WIN_LOGON_TYPE_MAP[logon_desc_idx]})"
+            f"<b>Logon type: </b>{html.escape(str(logon_type), quote=True)}"
+            f"({_WIN_LOGON_TYPE_MAP[logon_desc_idx]})"
         )
 
     account_id = logon_row.TargetUserSid
-    logon_record.append(f"<b>User Id/SID: </b>{account_id}")
+    logon_record.append(f"<b>User Id/SID: </b>{html.escape(str(account_id), quote=True)}")
     if os_family == "Windows":
         logon_record.extend(_format_sid_info(account_id))
     else:
-        logon_record.append(f"<b>Audit user: </b>{logon_row['audit_user']}")
+        logon_record.append(
+            f"<b>Audit user: </b>{html.escape(str(logon_row['audit_user']), quote=True)}"
+        )
 
     session_id = logon_row["TargetLogonId"]
     sess_id = f"<b>Session id: </b>'{session_id}'"
@@ -280,13 +285,19 @@ def _fmt_single_row(logon_row: pd.Series, os_family: str) -> list[str]:
         subj_account = logon_row.SubjectUserName
     else:
         subj_account = f"{domain}/{logon_row.SubjectUserName}"
-    logon_record.append(f"<b>Subject (source) account: </b>{subj_account}")
+    logon_record.append(
+        f"<b>Subject (source) account: </b>{html.escape(str(subj_account), quote=True)}"
+    )
 
-    logon_record.append(f"<b>Logon process: </b>{logon_row['LogonProcessName']}")
-    logon_record.append(f"<b>Authentication: </b>{logon_row['AuthenticationPackageName']}")
-    logon_record.append(f"<b>Source IpAddress: </b>{logon_row['IpAddress']}")
-    logon_record.append(f"<b>Source Host: </b>{logon_row['WorkstationName']}")
-    logon_record.append(f"<b>Logon status: </b>{logon_row['Status']}")
+    for label, column in [
+        ("Logon process", "LogonProcessName"),
+        ("Authentication", "AuthenticationPackageName"),
+        ("Source IpAddress", "IpAddress"),
+        ("Source Host", "WorkstationName"),
+        ("Logon status", "Status"),
+    ]:
+        value = html.escape(str(logon_row[column]), quote=True)
+        logon_record.append(f"<b>{label}: </b>{value}")
     logon_record.append("")
     return logon_record
 
@@ -295,12 +306,13 @@ def _format_sid_info(sid):
     sid_info = []
     if not sid:
         return sid_info
+    escaped_sid = html.escape(str(sid), quote=True)
     if sid in _WINDOWS_SID:
-        sid_info.append(f"&nbsp;&nbsp;SID {sid} is {_WINDOWS_SID[sid]}")
+        sid_info.append(f"&nbsp;&nbsp;SID {escaped_sid} is {_WINDOWS_SID[sid]}")
     elif sid.endswith(_ADMINISTRATOR_SID):
-        sid_info.append(f"&nbsp;&nbsp;SID {sid} is administrator")
+        sid_info.append(f"&nbsp;&nbsp;SID {escaped_sid} is administrator")
     elif sid.endswith(_GUEST_SID):
-        sid_info.append(f"&nbsp;&nbsp;SID {sid} is guest")
+        sid_info.append(f"&nbsp;&nbsp;SID {escaped_sid} is guest")
     if sid.startswith(_DOM_OR_MACHINE_SID):
-        sid_info.append(f"&nbsp;&nbsp;SID {sid} is local machine or domain account")
+        sid_info.append(f"&nbsp;&nbsp;SID {escaped_sid} is local machine or domain account")
     return sid_info

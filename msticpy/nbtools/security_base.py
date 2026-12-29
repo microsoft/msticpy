@@ -467,7 +467,9 @@ class SecurityBase(QueryParamProvider):
             html_doc = html_doc + entity_title + entity_html
         else:
             e_counts = Counter([ent["Type"] for ent in self.entities])
-            e_counts_str = ", ".join([f"{e}: {c}" for e, c in e_counts.items()])
+            e_counts_str = ", ".join(
+                f"{html.escape(str(e), quote=True)}: {c}" for e, c in e_counts.items()
+            )
             html_doc = html_doc + f"<h3>Entity counts: </h3>{e_counts_str}"
         return html_doc
 

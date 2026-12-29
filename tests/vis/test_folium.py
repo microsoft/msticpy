@@ -4,7 +4,11 @@
 # license information.
 # --------------------------------------------------------------------------
 """Unit tests for Folium wrapper."""
+
+import html
+import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -312,3 +316,102 @@ def test_plot_map(plot_test, geo_loc_df):
         # test pd accessor
         folium_map_from_pd = geo_loc_df.mp_plot.folium_map(**plot_kwargs)
         check.equal(len(geo_loc_df), len(folium_map_from_pd.locations))
+
+
+def test_folium_entity_text_escapes_data() -> None:
+    """Escape IP entity fields used in Folium popups and tooltips."""
+    marker = '<inert data-marker="${folium}">value</inert>'
+    ip_entity = IpAddress(
+        Address=marker,
+        Location=GeoLocation(
+            Latitude=1.0,
+            Longitude=2.0,
+            City=marker,
+            CountryCode=marker,
+        ),
+        AdditionalData={marker: marker},
+    )
+    folium_map = FoliumMap()
+    folium_map.add_ip_cluster([ip_entity])
+    serialized = folium_map.folium_map.get_root().render()
+    popup = re.search(
+        r"var html_\w+ = \$\(`<div[^>]*>(.*?)</div>`\)\[0\];",
+        serialized,
+        re.DOTALL,
+    )
+    tooltip = re.search(r"bindTooltip\(\s*`<div>(.*?)</div>`\s*,", serialized, re.DOTALL)
+
+    assert popup and tooltip
+    for rendered in (popup.group(1), tooltip.group(1)):
+        assert marker not in rendered
+        assert "&lt;inert data-marker=&quot;&#36;{folium}&quot;&gt;" in rendered
+
+
+@pytest.mark.parametrize(
+    "delimiters, escaped_delimiters",
+    [
+        ("`\\", "&#96;&#92;"),
+        ("\\`", "&#92;&#96;"),
+        ("\\\\`", "&#92;&#92;&#96;"),
+    ],
+)
+def test_plot_map_serializes_escaped_marker_text(
+    delimiters: str, escaped_delimiters: str
+) -> None:
+    """Escape labels and values in the serialized Folium JavaScript."""
+    marker = f'<inert data-marker="${{folium}}{delimiters}</script>">value</inert>'
+    data = pd.DataFrame(
+        [{"Latitude": 1.0, "Longitude": 2.0, "Layer": marker, marker: marker}]
+    )
+
+    folium_map = plot_map(
+        data,
+        lat_column="Latitude",
+        long_column="Longitude",
+        layer_column="Layer",
+        popup_columns=[marker],
+        tooltip_columns=[marker],
+    )
+    serialized = folium_map.folium_map.get_root().render()
+    popup = re.search(
+        r"var html_\w+ = \$\(`<div[^>]*>(.*?)</div>`\)\[0\];",
+        serialized,
+        re.DOTALL,
+    )
+    tooltip = re.search(r"bindTooltip\(\s*`<div>(.*?)</div>`\s*,", serialized, re.DOTALL)
+    layer_name = re.search(
+        r'overlays\s*:\s*\{\s*"((?:\\.|[^"\\])*)"\s*:\s*feature_group_\w+,',
+        serialized,
+    )
+    escaped_marker = (
+        "&lt;inert data-marker=&quot;&#36;"
+        f"{{folium}}{escaped_delimiters}&lt;/script&gt;"
+    )
+    expected_marker_text = f"{marker}: {marker}"
+
+    assert popup and tooltip and layer_name
+    assert marker not in serialized
+    assert "${folium}" not in serialized
+    for rendered in (popup.group(1), tooltip.group(1)):
+        assert escaped_marker in rendered
+        assert "`" not in rendered
+        assert "\\" not in rendered
+        assert html.unescape(rendered.strip()) == expected_marker_text
+    rendered_layer_name = json.loads(f'"{layer_name.group(1)}"')
+    assert escaped_marker in rendered_layer_name
+    assert "`" not in rendered_layer_name
+    assert "\\" not in rendered_layer_name
+    assert html.unescape(rendered_layer_name) == marker
+
+
+def test_create_marker_preserves_explicit_rich_html() -> None:
+    """Preserve trusted-rich-HTML passed directly to Folium marker API."""
+    marker = FoliumMap.create_marker(
+        (1.0, 2.0), tooltip="<b>trusted tooltip</b>", popup="<i>trusted popup</i>"
+    )
+    folium_map = FoliumMap()
+    marker.add_to(folium_map.folium_map)
+    serialized = folium_map.folium_map.get_root().render()
+
+    assert "<b>trusted tooltip</b>" in serialized
+    assert "<i>trusted popup</i>" in serialized

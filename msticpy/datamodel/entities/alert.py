@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 from collections.abc import Mapping
 from datetime import datetime
@@ -318,16 +319,30 @@ class Alert(Entity):
             <b>Compr_entity:</b> {entity},
             <b>Alert_id:</b> {id}
             """.format(
-                start=self.properties.get(
-                    "StartTimeUtc",
-                    self.properties.get("StartTime", "no timestamp"),
+                start=html.escape(
+                    str(
+                        self.properties.get(
+                            "StartTimeUtc",
+                            self.properties.get("StartTime", "no timestamp"),
+                        )
+                    ),
+                    quote=True,
                 ),
-                name=self.properties.get(
-                    "AlertDisplayName",
-                    self.properties.get("DisplayName", "no alert name"),
+                name=html.escape(
+                    str(
+                        self.properties.get(
+                            "AlertDisplayName",
+                            self.properties.get("DisplayName", "no alert name"),
+                        )
+                    ),
+                    quote=True,
                 ),
-                entity=self.properties.get("CompromisedEntity", "unknown"),
-                id=self.properties.get("SystemAlertId", "unknown"),
+                entity=html.escape(
+                    str(self.properties.get("CompromisedEntity", "unknown")), quote=True
+                ),
+                id=html.escape(
+                    str(self.properties.get("SystemAlertId", "unknown")), quote=True
+                ),
             )
             if self.properties
             else "Alert has no data."

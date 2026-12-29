@@ -332,3 +332,36 @@ def test_alert_native_graph(test_alert):
 
     check.equal(len(list(nx.connected_components(graph))), 1)
     # print("\n".join([str((node, len(list(nx.neighbors(graph, node))))) for node in sub_graphs[0]]))
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_security_alert_html_escapes_summary_and_entity_type(test_alert: pd.Series) -> None:
+    """Escape alert summary values and entity count labels."""
+    marker = '<inert data-marker="security-alert">value</inert>'
+    raw_alert = test_alert.copy()
+    raw_alert["AlertDisplayName"] = marker
+    raw_alert["StartTimeUtc"] = marker
+    raw_alert["CompromisedEntity"] = marker
+    raw_alert["SystemAlertId"] = marker
+    alert = SecurityAlert(raw_alert)
+    alert._src_entities = {0: {"Type": marker}}
+
+    rendered = alert.to_html()
+    assert marker not in rendered
+    assert (
+        rendered.count(
+            "&lt;inert data-marker=&quot;security-alert&quot;&gt;value&lt;/inert&gt;"
+        )
+        == 5
+    )
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_format_alert_escapes_security_alert_html(test_alert: pd.Series) -> None:
+    """Escape SecurityAlert values before public format_alert display."""
+    marker = '<inert data-marker="formatted-alert">value</inert>'
+    raw_alert = test_alert.copy()
+    raw_alert["AlertDisplayName"] = marker
+    formatted = format_alert(SecurityAlert(raw_alert))
+
+    assert marker not in formatted.data

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 from copy import deepcopy
@@ -463,9 +464,22 @@ def _extract_subcats(pattern: str, categs: set[str]) -> set:
 def _format_widget_data(data_item: list[dict[str, Any] | str] | None) -> str:
     if not data_item:
         return ""
+    widget_df: pd.DataFrame | None = None
     if isinstance(data_item, list):
         if isinstance(data_item[0], dict):
-            return pd.DataFrame(data_item).style.hide(axis="index").to_html()
+            widget_df = pd.DataFrame(data_item)
         if isinstance(data_item[0], str):
-            return pd.DataFrame(pd.Series(data_item)).style.hide(axis="index").to_html()
-    return f"<pre>{pformat(data_item)}</pre>"
+            widget_df = pd.DataFrame(pd.Series(data_item))
+        if widget_df is not None:
+            return (
+                widget_df.style.format(formatter=_escape_widget_value)
+                .format_index(formatter=_escape_widget_value, axis="columns")
+                .hide(axis="index")
+                .to_html()
+            )
+    return f"<pre>{html.escape(pformat(data_item), quote=True)}</pre>"
+
+
+def _escape_widget_value(value: Any) -> str:
+    """Escape a stringified widget table cell or column label."""
+    return html.escape(str(value), quote=True)
