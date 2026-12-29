@@ -257,6 +257,33 @@ def test_detect_polling_groups_with_few_events():
     assert results["pair"] == pytest.approx(1)
 
 
+def test_detect_polling_again_with_other_groups():
+    data = pd.DataFrame(
+        {"src": "a", "dst": ["b", "c"] * 30, "timestamps": range(0, 600, 10)}
+    )
+    per = poll.PeriodogramPollingDetector(data, copy=True)
+    per.detect_polling("timestamps", groupby="src")
+    per.detect_polling("timestamps", groupby=["src", "dst"])
+
+    expected = poll.PeriodogramPollingDetector(data, copy=True)
+    expected.detect_polling("timestamps", groupby=["src", "dst"])
+    assert len(per.data) == len(data)
+    pd.testing.assert_frame_equal(per.data, expected.data)
+
+
+@pytest.mark.parametrize("groupby", ["dst", ["src", "dst"]])
+def test_detect_polling_keeps_rows_without_group(groupby):
+    data = pd.DataFrame(
+        {"src": "a", "dst": ["b"] * 60 + [None] * 5, "timestamps": [*range(0, 600, 10), *range(5)]}
+    )
+    per = poll.PeriodogramPollingDetector(data, copy=True)
+    per.detect_polling("timestamps", groupby=groupby)
+
+    pd.testing.assert_frame_equal(per.data[data.columns], data)
+    assert all(per.data["p_value"].iloc[:60] < 0.01)
+    assert per.data["p_value"].iloc[60:].isna().all()
+
+
 ## ########### ##
 ## Integration ##
 ## ########### ##
