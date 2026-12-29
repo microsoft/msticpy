@@ -33,6 +33,9 @@ Features
    -  **CrowdSec**
    -  **AbuseIPDB**
    -  **ScanMalware**
+   -  **Pulsedive**
+   -  **Cyberint**
+   -  **IntSights**
    -  **VPNDetection**
 
 -  Other pseudo-TI providers are also included:
@@ -287,6 +290,11 @@ fictitious - the format of the keys may differ from what is shown
       ScanMalware:
         Primary: True
         Provider: "ScanMalware"
+      Pulsedive:
+        Args:
+          AuthKey: [PLACEHOLDER]
+        Primary: True
+        Provider: "Pulsedive"
       VPNDetection:
         Primary: True
         Provider: "VPNDetection"
@@ -312,6 +320,7 @@ of providers loaded.
   'CrowdSec - CrowdSec CTI Smoke Lookup. (primary)',
   'AbuseIPDB - AbuseIPDB Lookup. (primary)',
   'ScanMalware - ScanMalware Lookup. (primary)',
+  'Pulsedive - Pulsedive Lookup. (primary)',
   'VPNDetection - VPNDetection Lookup. (primary)']
 
 .. warning:: Depending on the type of account that you
@@ -477,16 +486,23 @@ class method shows the current set of providers.
 
     >>> TILookup.list_available_providers()
 
+    CrowdSec
+    OTX
     AzSTI
     GreyNoise
+    XForce
+    IntSights
     OPR
-    OTX
     Tor
     VirusTotal
-    XForce
-    Intsights
-    CrowdSec
+    RiskIQ
+    Pulsedive
     AbuseIPDB
+    IPQualityScore
+    BinaryEdge
+    Cyberint
+    ScanMalware
+    VPNDetection
 
 You can view the list of supported query types for each provider
 with the ``show_query_types=True`` parameter.
