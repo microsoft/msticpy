@@ -56,7 +56,7 @@ class TimeSpan:
         If passed unnamed parameters, the arguments can one of:
         - a TimeSpan object (or a tuple of start/end dates or strings)
         - a start datetime and and end datetime
-        - a start datetime and a numeric period.
+        - a start datetime and a period as a timedelta.
 
         Notes
         -----
@@ -165,7 +165,7 @@ class TimeSpan:
             start = args[0]
             if isinstance(args[1], str | datetime):
                 end = args[1]
-            elif isinstance(args[1], Number):
+            elif isinstance(args[1], timedelta | Number):
                 period = args[1]
         if timespan:
             if _is_timespan_type(timespan):

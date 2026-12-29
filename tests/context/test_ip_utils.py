@@ -688,3 +688,23 @@ def test_asn_whois_query_does_not_return_partial_response(whois_server, monkeypa
     port = whois_server(b"route:      10.0.0.0/24\n", stall=True)
     with pytest.raises(MsticpyConnectionError, match="interrupted"):
         _asn_whois_query(" -i origin AS64500\r\n", "127.0.0.1", port)
+
+
+# Reply from whois.cymru.com for an address that is not announced
+CYMRU_PRIVATE_IP_RESPONSE = (
+    "AS      | IP               | BGP Prefix          | CC | Registry | Allocated  "
+    "| AS Name\n"
+    "NA      | 10.0.0.1         | NA                  |    | other    |            "
+    "| NA\n"
+)
+
+
+@pytest.mark.parametrize("all_columns", [True, False])
+@patch("msticpy.context.ip_utils._asn_whois_query")
+def test_get_whois_df_without_asn_data(mock_asn_whois_query, all_columns):
+    mock_asn_whois_query.return_value = CYMRU_PRIVATE_IP_RESPONSE
+    data = pd.DataFrame({"ip": ["10.0.0.1", "10.0.0.2", "10.0.0.1"]})
+    results = get_whois_df(data=data, ip_column="ip", all_columns=all_columns)
+    check.equal(results["ip"].tolist(), data["ip"].tolist())
+    check.is_true(results["AsnDescription"].isna().all())
+    check.is_in("WhoIsData", results.columns)

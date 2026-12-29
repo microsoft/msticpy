@@ -39,6 +39,7 @@ GROUP_APPLY_PARAMS = {"include_groups": False} if Version("2.2.1") <= _PD_VERSIO
 
 
 POWER_SPECTRAL_DENSITY_THRESHOLD: int = 700
+MAX_EXPECTED_PEAKS: int = 20
 
 
 @export
@@ -119,26 +120,25 @@ class PeriodogramPollingDetector:
         [2] https://github.com/cran/GeneCycle/blob/master/R/fisher.g.test.R
 
         """
+        round_off = np.finfo(float).eps * sum(pxx)
         if exclude_pi:
             pxx = pxx[:-1]
 
         pxx_length = len(pxx)
-        test_statistic = np.max(pxx) / sum(pxx)
-        upper = np.floor(1 / test_statistic).astype("int")
+        total_intensity = sum(pxx)
+        if total_intensity <= round_off:
+            return 0.0, 1.0
+        test_statistic = np.max(pxx) / total_intensity
 
         if pxx_length > POWER_SPECTRAL_DENSITY_THRESHOLD:
             p_value = 1 - (1 - np.exp(-pxx_length * test_statistic)) ** pxx_length
         else:
-            compose = [
-                (-1) ** (j - 1)
-                * np.exp(
-                    np.log(special.binom(pxx_length, j))
-                    + (pxx_length - 1) * np.log(1 - j * test_statistic),
-                )
-                for j in range(1, upper)
-            ]
-
-            p_value = sum(compose)
+            expected_peaks = pxx_length * (1 - test_statistic) ** (pxx_length - 1)
+            if expected_peaks > MAX_EXPECTED_PEAKS:
+                return test_statistic, 1.0
+            orders = np.arange(1, np.floor(1 / test_statistic) + 1)
+            tails = np.clip(1 - orders * test_statistic, 0, None) ** (pxx_length - 1)
+            p_value = np.sum((-1) ** (orders - 1) * special.binom(pxx_length, orders) * tails)
 
         p_value = min(p_value, 1)
 
@@ -191,6 +191,8 @@ class PeriodogramPollingDetector:
         counting_process = Counter(timestamps)
 
         dn_ = np.array([counting_process[t] for t in time_steps])
+        if len(np.unique(dn_)) < 2:
+            return 1.0, np.nan, np.nan
         dn_star = dn_ - len(timestamps) / len(time_steps)
 
         freq, pxx = signal.periodogram(dn_star)
@@ -198,9 +200,9 @@ class PeriodogramPollingDetector:
         max_pxx_freq = freq[np.argmax(pxx)]
 
         if len(dn_star) % 2 == 0:
-            _, p_val = self._g_test(pxx, exclude_pi=True)
+            _, p_val = self._g_test(pxx[1:], exclude_pi=True)
         else:
-            _, p_val = self._g_test(pxx, exclude_pi=False)
+            _, p_val = self._g_test(pxx[1:], exclude_pi=False)
 
         return p_val, max_pxx_freq, 1 / max_pxx_freq
 

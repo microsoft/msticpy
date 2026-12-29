@@ -281,6 +281,34 @@ def test_dataframe_ioc_types_new(ioc_extract):
     check.equal(output_df[output_df["IoCType"] == "sha256_hash"].shape[0], 0)
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Dec 24 10:20:30 web01 dhclient: bound to 10.1.2.3", set()),
+        ("started 2026-12-24 10:20:30, ended 11:22:33", set()),
+        ("MAC address 00:1A:2B:3C:4D:5E", set()),
+        ("7 groups: 1:2:3:4:5:6:7", set()),
+        ("from fe80::1 to [2001:db8::8a2e:370:7334]:443", {"fe80::1", "2001:db8::8a2e:370:7334"}),
+        ("network 2001:db8::/32, loopback ::1", {"2001:db8::", "::1"}),
+        ("8 groups: 2001:DB8:85a3:0:0:8a2e:370:7334", {"2001:DB8:85a3:0:0:8a2e:370:7334"}),
+        ("7 groups: 1:2:3:4:5:6:7:: and ::2:3:4:5:6:7:8", {"1:2:3:4:5:6:7::", "::2:3:4:5:6:7:8"}),
+    ],
+)
+def test_ipv6(ioc_extract, text, expected):
+    """Test that times and MAC addresses are not taken for IPv6 addresses."""
+    results = ioc_extract.extract(text)
+
+    check.equal(results.get("ipv6", set()), expected)
+
+
+def test_ipv6_validate(ioc_extract):
+    """Test the type and validation of single items."""
+    check.equal(ioc_extract.get_ioc_type("fe80::1"), "ipv6")
+    check.is_true(ioc_extract.validate("fe80::1", "ipv6"))
+    check.equal(ioc_extract.get_ioc_type("10:20:30"), "unknown")
+    check.is_false(ioc_extract.validate("10:20:30", "ipv6"))
+
+
 TEST_DF_CASES = {
     "ipv4": [
         (r"c:\one\path\or\another\myprocess -ip4:206[.]123.1.123", True),
@@ -420,3 +448,24 @@ def test_dataframe_missing_columns(ioc_extract):
         ioc_extract.extract_df(input_df, columns=columns)
     with pytest.raises(ValueError, match="nope not found"):
         ioc_extract.extract(data=input_df, columns=columns)
+
+
+@pytest.mark.parametrize(
+    "url, ioc_types, expected",
+    [
+        ("http://evil.example.com/a.exe", ["url"], {"url"}),
+        ("http://evil.example.com/a.exe", ["url", "ipv4"], {"url"}),
+        ("http://evil.example.com/a.exe", ["url", "dns"], {"url", "dns"}),
+        ("http://10.1.2.3/a.exe", ["url"], {"url"}),
+        ("http://10.1.2.3/a.exe", ["url", "dns"], {"url"}),
+        ("http://10.1.2.3/a.exe", ["url", "ipv4"], {"url", "ipv4"}),
+        ("hxxp://10[.]1[.]2[.]3/a.exe", ["url", "dns"], {"url"}),
+    ],
+)
+def test_url_host_only_returned_if_requested(ioc_extract, url, ioc_types, expected):
+    results = ioc_extract.extract(f"get {url}", ioc_types=ioc_types)
+    assert {ioc_type for ioc_type, iocs in results.items() if iocs} == expected
+
+    data = pd.DataFrame({"input": [f"get {url}"]})
+    df_results = ioc_extract.extract(data=data, columns=["input"], ioc_types=ioc_types)
+    assert set(df_results["IoCType"]) == expected
