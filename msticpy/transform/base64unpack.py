@@ -645,9 +645,10 @@ def _decode_b64_binary(
         try:
             output_files = _unpack_and_hash_b64_binary(decoded_bytes, file_type)
         except _ARCHIVE_ERRORS:
-            if padded_string == input_string:
-                raise
-            return None
+            if padded_string != input_string:
+                return None
+            # A damaged or cut off archive: report the decoded bytes instead
+            output_files = _unpack_and_hash_b64_binary(decoded_bytes)
         if padded_string != input_string and _is_unknown_binary(output_files):
             return None
         return output_files
