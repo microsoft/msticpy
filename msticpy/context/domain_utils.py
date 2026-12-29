@@ -232,7 +232,7 @@ class DomainValidator:
 
         """
         try:
-            _dns_resolve(url_domain, "A")
+            _dns_resolve(_get_host(url_domain), "A")
         except DNSException:
             return False
         return True
@@ -254,7 +254,7 @@ class DomainValidator:
 
         """
         try:
-            cert: str = ssl.get_server_certificate((url_domain, 443))
+            cert: str = ssl.get_server_certificate((_get_host(url_domain), 443))
             x509_cert: Certificate = x509.load_pem_x509_certificate(
                 cert.encode("ascii"),
             )
@@ -280,6 +280,14 @@ class DomainValidator:
             ssl_ab_list = pd.DataFrame({"SHA1": []})
 
         return ssl_ab_list
+
+
+def _get_host(url_domain: str) -> str:
+    """Return the host name of a URL or domain."""
+    try:
+        return parse_url(url_domain).host or url_domain
+    except LocationParseError:
+        return url_domain
 
 
 def dns_components(domain: str) -> dict:
