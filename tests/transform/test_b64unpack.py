@@ -277,3 +277,20 @@ def test_unpack_decodes_nested_string_next_to_undecodable_one(position, monkeypa
     assert _NESTED_COMMAND in first_df["decoded_string"].tolist()
     assert second_str == first_str
     assert second_df["decoded_string"].tolist() == first_df["decoded_string"].tolist()
+
+
+@pytest.mark.parametrize("archive", [_gzip_payload(), _zip_payload()], ids=["gz", "zip"])
+def test_unpack_reports_truncated_archive_as_binary(archive):
+    """Test a cut off archive doesn't stop the other strings being decoded."""
+    # Whole groups of three bytes, so that the base64 has no missing padding
+    truncated = archive[: len(archive) // 2 // 3 * 3]
+    encoded = base64.b64encode(truncated).decode()
+    other = base64.b64encode(b"a readable string of text").decode()
+
+    _, items = b64.unpack_items(input_string=f"cmd {encoded} -e {other}")
+    decoded = dict(zip(items["original_string"], items["input_bytes"]))
+    assert decoded == {encoded: truncated, other: b"a readable string of text"}
+
+    data = pd.DataFrame({"cmd": [f"cmd {encoded}", f"cmd {other}"]})
+    result = b64.unpack_df(data=data, column="cmd")
+    assert list(result["src_index"]) == [0, 1]
