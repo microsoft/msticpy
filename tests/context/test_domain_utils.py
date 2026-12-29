@@ -116,3 +116,32 @@ def test_ip_rev_resolve_no_host_name(monkeypatch, ip_address):
     assert result["rdtype"] == "PTR"
     assert result["response"]
     assert "rrset" not in result
+
+
+@pytest.mark.parametrize(
+    "url_domain",
+    [
+        "www.contoso.com",
+        "https://www.contoso.com",
+        "https://www.contoso.com/login?user=a",
+        "https://user@www.contoso.com:8443/login",
+    ],
+)
+def test_domain_validator_host_name(monkeypatch, url_domain):
+    """Test that the host name of a URL is checked, not the whole URL."""
+    hosts = []
+
+    def _resolve(qname, *_, **__):
+        hosts.append(qname)
+
+    def _get_certificate(addr, *_, **__):
+        hosts.append(addr)
+        raise OSError
+
+    monkeypatch.setattr(domain_utils, "_dns_resolve", _resolve)
+    monkeypatch.setattr(domain_utils.ssl, "get_server_certificate", _get_certificate)
+
+    validator = domain_utils.DomainValidator()
+    assert validator.is_resolvable(url_domain)
+    assert validator.in_abuse_list(url_domain) == (False, None)
+    assert hosts == ["www.contoso.com", ("www.contoso.com", 443)]
