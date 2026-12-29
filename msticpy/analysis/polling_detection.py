@@ -255,4 +255,8 @@ class PeriodogramPollingDetector:
                 index=grouped_results.index,
             ).reset_index()
 
-            self.data = self.data.merge(grouped_results_df)
+            # Replace the results of an earlier run and keep rows that have no group
+            result_columns = ["p_value", "dominant_frequency", "dominant_interval"]
+            self.data = self.data.drop(columns=result_columns, errors="ignore").merge(
+                grouped_results_df, on=groupby, how="left"
+            )
