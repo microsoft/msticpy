@@ -16,6 +16,8 @@ def test_misc_funcs():
     """Test misc utility functions."""
     check.is_true(utils.string_empty(None))
     check.is_true(utils.string_empty(""))
+    check.is_true(utils.string_empty(" \t\n"))
+    check.is_false(utils.string_empty(" a "))
 
     check.is_false(utils.is_not_empty(None))
     check.is_false(utils.is_not_empty(""))

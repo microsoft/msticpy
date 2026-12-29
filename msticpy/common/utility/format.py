@@ -70,7 +70,9 @@ def valid_pyname(identifier: str) -> str:
 @export
 def string_empty(string: str) -> bool:
     """Return True if the input string is None or whitespace."""
-    return not (bool(string) or isinstance(string, str) and bool(string.strip()))
+    if isinstance(string, str):
+        return not string.strip()
+    return not string
 
 
 @export
