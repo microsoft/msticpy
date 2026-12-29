@@ -66,12 +66,17 @@ def extract_process_tree(
         _check_inferred_parents(merged_procs, merged_procs_par)
 
     # Create Process and parent Keys
+    # The keys only need the host name if there are processes from several hosts
+    host_col = schema.host_name
+    if host_col and merged_procs_par[host_col].nunique(dropna=False) == 1:
+        host_col = None
     _assign_proc_key(
         merged_procs_par,
         Col.proc_key,
         Col.new_process_lc,
         schema.process_id,
         schema.time_stamp,
+        host_col,
     )
     _assign_proc_key(
         merged_procs_par,
@@ -79,6 +84,7 @@ def extract_process_tree(
         Col.parent_proc_lc,
         schema.parent_id,
         Col.timestamp_orig_par,
+        host_col,
     )
     return merged_procs_par
 
@@ -101,6 +107,9 @@ def _clean_proc_data(
     if schema.logon_id not in procs_cln.columns:
         schema = ProcSchema(**(asdict(schema)))
         schema.logon_id = None
+    if schema.host_name and schema.host_name not in procs_cln.columns:
+        schema = ProcSchema(**(asdict(schema)))
+        schema.host_name_column = None
 
     if schema.logon_id:
         procs_cln[Col.EffectiveLogonId] = procs_cln[schema.logon_id]
@@ -160,9 +169,12 @@ def _merge_parent_by_time(
     schema: ProcSchema,
 ) -> pd.DataFrame:
     """Merge procs with parents using merge_asof."""
+    # A parent is always on the same host as its child
+    host_cols = [schema.host_name] if schema.host_name else []
     parent_procs = (
         procs[
             [
+                *host_cols,
                 schema.process_id,
                 Col.EffectiveLogonId,
                 Col.new_process_lc,
@@ -193,8 +205,8 @@ def _merge_parent_by_time(
         ),
         right=parent_procs,
         on=schema.time_stamp,
-        left_by=child_join_cols,
-        right_by=par_join_cols,
+        left_by=[*host_cols, *child_join_cols],
+        right_by=[*host_cols, *par_join_cols],
         suffixes=("", "_par"),
     )
 
@@ -271,6 +283,7 @@ def _assign_proc_key(
     proc_name_col: str,
     proc_id_col: str,
     timestamp_col: str,
+    host_col: str | None = None,
 ):
     """Create process and parent keys for unambiguous par-child relation."""
     proc_data[key_name] = (
@@ -280,6 +293,8 @@ def _assign_proc_key(
         + "|"
         + proc_data[timestamp_col].dt.round("10us").dt.strftime(TS_FMT_STRING)
     )
+    if host_col:
+        proc_data[key_name] += "|" + proc_data[host_col].fillna("").astype(str)
     # proc_data[key_name] = proc_data[key_name].fillna("")
 
 

@@ -352,7 +352,7 @@ def _decode_b64_string_recursive(
     df_results = pd.DataFrame(columns=BinaryRecord._fields)
     fragment_index = 0
     match_pos = 0
-    decode_success = False
+    decoded_any = False
 
     while True:
         # search sequentially through the input string for any strings
@@ -373,17 +373,17 @@ def _decode_b64_string_recursive(
             continue
 
         # try to decode
-        fragment_index += 1
         (decoded_fragment, binary_items) = _decode_and_format_b64_string(
             b64_candidate,
             item_prefix=item_prefix,
-            current_index=fragment_index,
+            current_index=fragment_index + 1,
             current_depth=current_depth,
         )
 
-        decode_success = decoded_fragment != b64_candidate
-        if decode_success:
+        if decoded_fragment != b64_candidate:
             # we did decode something so lets put our result this in the output string
+            decoded_any = True
+            fragment_index += 1
             if binary_items:
                 new_records = _add_to_results(
                     binary_items,
@@ -419,7 +419,7 @@ def _decode_b64_string_recursive(
         _debug_print_trace("max recursion reached")
         return decoded_string, df_results
 
-    if decode_success:
+    if decoded_any:
         # stuff that we have already decoded may also contain further
         # base64 encoded strings
         prefix = f"{item_prefix}.{fragment_index}." if item_prefix else f"{fragment_index}."

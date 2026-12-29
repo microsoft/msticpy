@@ -464,3 +464,55 @@ def test_process_tree_notebook():
     nb_path = Path(_NB_FOLDER).joinpath(_NB_NAME)
 
     exec_notebook(nb_path=nb_path, mp_config=_MP_CONFIG_PATH)
+
+
+def _auditd_processes(*rows):
+    """Return auditd process events for rows of (host, time, exe, pid, ppid)."""
+    procs = pd.DataFrame(rows, columns=["Computer", "TimeGenerated", "exe", "pid", "ppid"])
+    procs["TimeGenerated"] = pd.to_datetime("2026-01-01 " + procs["TimeGenerated"])
+    return procs.assign(
+        EventType="SYSCALL_EXECVE", cmdline=procs["exe"], auid="0", ses="1", cwd="/"
+    )
+
+
+@pytest.mark.parametrize("host1", ["web1", None])
+def test_parent_process_is_on_same_host(host1):
+    """The process ID 800 is used on both hosts."""
+    procs = _auditd_processes(
+        (host1, "10:00:00", "/usr/sbin/cron", "800", "1"),
+        ("web2", "10:00:05", "/bin/bash", "800", "1"),
+        (host1, "10:01:00", "/bin/backup.sh", "900", "800"),
+    )
+    p_tree = pt_build.build_process_tree(procs)
+    backup = p_tree[p_tree["exe"] == "/bin/backup.sh"].iloc[0]
+    assert pt_util.get_parent(p_tree, backup)["exe"] == "/usr/sbin/cron"
+    # there is a separate root process for each host
+    assert len(pt_util.get_roots(p_tree)) == 2
+
+
+@pytest.mark.parametrize("procs1", [testdf_win, testdf_lx], ids=["win", "linux"])
+def test_process_trees_of_two_hosts(procs1):
+    """Trees of two hosts are the same if they are built together."""
+    procs2 = procs1.assign(
+        Computer="other_host", TimeGenerated=procs1["TimeGenerated"] + pd.Timedelta("5min")
+    )
+    single = pt_util.get_summary_info(pt_build.build_process_tree(procs1))
+    p_tree = pt_build.build_process_tree(pd.concat([procs1, procs2], ignore_index=True))
+    for host in p_tree["Computer"].unique():
+        host_tree = p_tree[p_tree["Computer"] == host]
+        assert pt_util.get_summary_info(host_tree) == single
+
+    children = p_tree[p_tree["parent_key"].notna()]
+    parent_hosts = p_tree.loc[children["parent_key"], "Computer"]
+    assert parent_hosts.tolist() == children["Computer"].tolist()
+
+
+def test_process_tree_without_host_column():
+    """Auditd logs only have a host name if auditd is configured to add it."""
+    procs = _auditd_processes(
+        ("web1", "10:00:00", "/usr/sbin/cron", "800", "1"),
+        ("web1", "10:01:00", "/bin/backup.sh", "900", "800"),
+    ).drop(columns="Computer")
+    p_tree = pt_build.build_process_tree(procs)
+    backup = p_tree[p_tree["exe"] == "/bin/backup.sh"].iloc[0]
+    assert pt_util.get_parent(p_tree, backup)["exe"] == "/usr/sbin/cron"

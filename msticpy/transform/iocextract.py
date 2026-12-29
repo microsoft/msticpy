@@ -138,7 +138,15 @@ class IoCExtract:
 
     IPV4_REGEX = r"(?P<ipaddress>(?:[0-9]{1,3}\.){3}[0-9]{1,3})"
     IPV4_DF_REGEX = r"(?P<ipaddress>(?:[0-9]{1,3}\[?\.\]?){3}[0-9]{1,3})"
-    IPV6_REGEX = r"(?<![:.\w])(?:[A-F0-9]{0,4}:){2,7}[A-F0-9]{0,4}(?![:.\w])"
+    # Either 8 groups or fewer groups and one "::". Without this check, times
+    # such as 10:20:30 and MAC addresses would match.
+    IPV6_REGEX = r"""
+            (?<![:.\w])
+            (?:
+                (?:[A-F0-9]{1,4}:){7}[A-F0-9]{1,4}
+                |(?:(?:[A-F0-9]{1,4}:){1,7}|:)(?:(?::[A-F0-9]{1,4}){1,7}|:)
+            )
+            (?![:.\w])"""
     DNS_REGEX = r"((?=[a-z0-9-]{1,63}\.)[a-z0-9]+(-[a-z0-9]+)*\.){1,126}[a-z]{2,63}"
     DNS_DF_REGEX = (
         r"((?=[a-z0-9-]{1,63}\[?\.\]?)[a-z0-9]+(-[a-z0-9]+)*\[?\.\]?){1,126}[a-z]{2,63}"
@@ -693,7 +701,8 @@ class IoCExtract:
 
                 self._add_highest_pri_match(iocs_found, match_str, rgx_def)
                 if ioc_type == "url":
-                    self._check_decode_url(match_str, rgx_def, iocs_found)
+                    add_host = not ioc_types or "dns" in ioc_types
+                    self._check_decode_url(match_str, rgx_def, iocs_found, add_host)
 
         for ioc, ioc_result in iocs_found.items():
             if not defanged and ioc_result[0] in [
@@ -708,17 +717,18 @@ class IoCExtract:
 
         return ioc_results
 
-    def _check_decode_url(self, match_str, rgx_def, iocs_found):
+    def _check_decode_url(self, match_str, rgx_def, iocs_found, add_host):
         """Get any other IoCs from decoded URL."""
         decoded_url = unquote(match_str)
         for url_match in rgx_def.comp_regex.finditer(decoded_url):
             if url_match is not None:
                 self._add_highest_pri_match(iocs_found, url_match.group(), rgx_def)
-                self._add_highest_pri_match(
-                    iocs_found,
-                    url_match.groupdict()["host"],
-                    self._content_df_regex["dns"],
-                )
+                host = url_match.groupdict()["host"]
+                # An IP address is not a domain, also if "ipv4" wasn't requested
+                if add_host and not self._content_df_regex["ipv4"].comp_regex.fullmatch(host):
+                    self._add_highest_pri_match(
+                        iocs_found, host, self._content_df_regex["dns"]
+                    )
 
     @staticmethod
     def _add_highest_pri_match(iocs_found: dict, current_match: str, current_def: IoCPattern):

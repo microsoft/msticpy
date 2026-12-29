@@ -631,3 +631,23 @@ def test_get_asn_details_from_radb_response(mock_asn_whois_query):
     check.equal(
         asn_details["ranges"], ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"]
     )
+
+
+# Reply from whois.cymru.com for an address that is not announced
+CYMRU_PRIVATE_IP_RESPONSE = (
+    "AS      | IP               | BGP Prefix          | CC | Registry | Allocated  "
+    "| AS Name\n"
+    "NA      | 10.0.0.1         | NA                  |    | other    |            "
+    "| NA\n"
+)
+
+
+@pytest.mark.parametrize("all_columns", [True, False])
+@patch("msticpy.context.ip_utils._asn_whois_query")
+def test_get_whois_df_without_asn_data(mock_asn_whois_query, all_columns):
+    mock_asn_whois_query.return_value = CYMRU_PRIVATE_IP_RESPONSE
+    data = pd.DataFrame({"ip": ["10.0.0.1", "10.0.0.2", "10.0.0.1"]})
+    results = get_whois_df(data=data, ip_column="ip", all_columns=all_columns)
+    check.equal(results["ip"].tolist(), data["ip"].tolist())
+    check.is_true(results["AsnDescription"].isna().all())
+    check.is_in("WhoIsData", results.columns)

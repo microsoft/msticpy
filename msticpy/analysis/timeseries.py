@@ -279,9 +279,10 @@ def ts_anomalies_stl(data: pd.DataFrame, **kwargs) -> pd.DataFrame:
     # Fitting the data - Estimate season, trend and residuals components.
     res = stl.fit()
     # Keep the measured series intact for plotting and downstream analysis.
+    raw_residual = pd.Series(res.resid, index=data.index, dtype="float64")
     components = pd.DataFrame(
         {
-            "residual": res.resid,
+            "residual": raw_residual,
             "trend": res.trend,
             "seasonal": res.seasonal,
             "weights": res.weights,
@@ -289,15 +290,15 @@ def ts_anomalies_stl(data: pd.DataFrame, **kwargs) -> pd.DataFrame:
         index=data.index,
     )
     components["baseline"] = components["seasonal"] + components["trend"]
+    # Calculate scores before integer conversion to preserve precision.
+    score = pd.Series(stats.zscore(raw_residual), index=data.index, dtype="float64")
     # Preserve ordinary real measurements, including pandas nullable dtypes.
     # Other accepted input types historically produced int64 plot coordinates.
     dtype = data[data_column].dtype
     if dtype.kind not in "iuf" or getattr(dtype, "itemsize", None) not in (1, 2, 4, 8):
         data = data.fillna(0).astype("int64")
     result = data.assign(**components.fillna(0).astype("int64"))
-    # Calculate zscore based on residual column
-    # this column does not contain seasonal/trend components
-    result["score"] = stats.zscore(result["residual"])
+    result["score"] = score
     result["anomalies"] = _threshold_scores(result["score"], score_threshold, score_threshold)
 
     time_index_name = data.index.name or "index"
