@@ -469,3 +469,23 @@ def test_url_host_only_returned_if_requested(ioc_extract, url, ioc_types, expect
     data = pd.DataFrame({"input": [f"get {url}"]})
     df_results = ioc_extract.extract(data=data, columns=["input"], ioc_types=ioc_types)
     assert set(df_results["IoCType"]) == expected
+
+
+@pytest.mark.parametrize("length", [0, 3, 31, 33, 63, 128])
+def test_validate_file_hash_wrong_length(ioc_extract, length):
+    """Test a string that is too short or long is not a valid file hash."""
+    assert ioc_extract.validate("a" * length, "file_hash") is False
+
+
+@pytest.mark.parametrize("length", [32, 40, 64])
+def test_validate_file_hash(ioc_extract, length):
+    """Test strings with the length of a known hash."""
+    assert ioc_extract.validate("a" * length, "file_hash")
+    assert not ioc_extract.validate("x" * length, "file_hash")
+
+
+def test_validate_unknown_type_keeps_tld_setting(ioc_extract):
+    """Test a call that fails doesn't switch off the TLD check."""
+    with pytest.raises(KeyError):
+        ioc_extract.validate("a", "not_a_type", ignore_tlds=True)
+    assert ioc_extract._ignore_tld is False
