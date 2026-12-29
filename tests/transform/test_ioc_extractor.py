@@ -469,3 +469,22 @@ def test_url_host_only_returned_if_requested(ioc_extract, url, ioc_types, expect
     data = pd.DataFrame({"input": [f"get {url}"]})
     df_results = ioc_extract.extract(data=data, columns=["input"], ioc_types=ioc_types)
     assert set(df_results["IoCType"]) == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://[2001:db8::1]/a",
+        "https://[2001:DB8::1]:8080/x?y=1#z",
+        "http://user@[2001:db8::1]/",
+        "ftp://[2001:db8::1]",
+    ],
+)
+def test_url_ipv6_host(ioc_extract, ioc_extract_no_df, url):
+    """Test a URL with an IPv6 address as the host is found as a whole."""
+    for extractor, defanged in ((ioc_extract, True), (ioc_extract_no_df, False)):
+        results = extractor.extract(f"wget {url} -O x", defanged=defanged)
+        assert results["url"] == {url}
+        assert {ip.lower() for ip in results["ipv6"]} == {"2001:db8::1"}
+        assert "dns" not in results
+        assert extractor.validate(url, "url")

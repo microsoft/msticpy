@@ -160,7 +160,7 @@ class IoCExtract:
     URL_REGEX = r"""
             (?P<protocol>(https?|s?ftps?|telnet|ldap|file)://)
             (?P<userinfo>([a-z0-9-._~!$&\'()*+,;=:]|%[0-9A-F]{2})*@)?
-            (?P<host>([a-z0-9-._~!$&\'()*+,;=]|%[0-9A-F]{2})*)
+            (?P<host>\[([0-9A-F]{0,4}:){2,7}[0-9A-F.]*\]|([a-z0-9-._~!$&\'()*+,;=]|%[0-9A-F]{2})*)
             (:(?P<port>\d*))?
             (/(?P<path>([^?\#"<>\s]|%[0-9A-F]{2})*/?))?
             (\?(?P<query>([a-z0-9-._~!$&'()*+,;=:/?@]|%[0-9A-F]{2})*))?
@@ -169,7 +169,7 @@ class IoCExtract:
     URL_DF_REGEX = r"""
             (?P<protocol>(https?|hXXps?|s?ftps?|s?fXps?|telnet|ldap|file)://)
             (?P<userinfo>([a-z0-9-._~!$&\'()*+,;=:]|%[0-9A-F]{2})*@)?
-            (?P<host>([a-z0-9-._~!$&\'()*+,;=\[\]]|%[0-9A-F]{2})*)
+            (?P<host>\[([0-9A-F]{0,4}:){2,7}[0-9A-F.]*\]|([a-z0-9-._~!$&\'()*+,;=\[\]]|%[0-9A-F]{2})*)
             (:(?P<port>\d*))?
             (/(?P<path>([^?\#"<>\s]|%[0-9A-F]{2})*/?))?
             (\?(?P<query>([a-z0-9-._~!$&'()*+,;=:/?@]|%[0-9A-F]{2})*))?
@@ -724,8 +724,12 @@ class IoCExtract:
             if url_match is not None:
                 self._add_highest_pri_match(iocs_found, url_match.group(), rgx_def)
                 host = url_match.groupdict()["host"]
-                # An IP address is not a domain, also if "ipv4" wasn't requested
-                if add_host and not self._content_df_regex["ipv4"].comp_regex.fullmatch(host):
+                # An IP address is not a domain, also if its type wasn't requested
+                if (
+                    add_host
+                    and not self._content_df_regex["ipv4"].comp_regex.fullmatch(host)
+                    and not (host.startswith("[") and ":" in host)
+                ):
                     self._add_highest_pri_match(
                         iocs_found, host, self._content_df_regex["dns"]
                     )
