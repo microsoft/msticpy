@@ -6,6 +6,8 @@
 """IP Utils test class."""
 import os
 import re
+import socket
+import threading
 from unittest.mock import patch
 
 import pandas as pd
@@ -14,7 +16,9 @@ import pytest_check as check
 import respx
 
 import msticpy.init.mp_pandas_accessors  # noqa: F401
+from msticpy.common.exceptions import MsticpyConnectionError
 from msticpy.context.ip_utils import (
+    _asn_whois_query,
     _create_net,
     _IpWhoIsResult,
     _parse_asn_ranges,
@@ -631,6 +635,59 @@ def test_get_asn_details_from_radb_response(mock_asn_whois_query):
     check.equal(
         asn_details["ranges"], ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"]
     )
+
+
+@pytest.fixture
+def whois_server():
+    """Return a function that starts a local whois server with a fixed reply."""
+    server = socket.create_server(("127.0.0.1", 0))
+    server.settimeout(10)
+    threads = []
+    stop = threading.Event()
+
+    def _start(reply, stall=False):
+        def _serve():
+            conn, _ = server.accept()
+            with conn:
+                conn.recv(1024)
+                conn.sendall(reply)
+                if stall:
+                    stop.wait(timeout=10)
+
+        thread = threading.Thread(target=_serve, daemon=True)
+        thread.start()
+        threads.append(thread)
+        return server.getsockname()[1]
+
+    yield _start
+    stop.set()
+    for thread in threads:
+        thread.join(timeout=10)
+    server.close()
+
+
+def test_asn_whois_query_reads_whole_response(whois_server):
+    routes = [f"10.{num // 256}.{num % 256}.0/24" for num in range(1000)]
+    # "é" takes two bytes, so some of them are split between two reads
+    reply = "".join(f"route:      {route}\ndescr:      Réseau\n\n" for route in routes)
+    port = whois_server(reply.encode())
+    response = _asn_whois_query(" -i origin AS64500\r\n", "127.0.0.1", port)
+    check.equal(response, reply)
+    check.equal(_parse_asn_ranges(response), routes)
+
+
+@pytest.mark.parametrize("message", ["error: try later", "rate limit exceeded"])
+def test_asn_whois_query_reports_server_errors(whois_server, message):
+    port = whois_server(message.encode())
+    with pytest.raises(MsticpyConnectionError):
+        _asn_whois_query(" AS64500\r\n", "127.0.0.1", port)
+
+
+def test_asn_whois_query_does_not_return_partial_response(whois_server, monkeypatch):
+    monkeypatch.setattr("msticpy.context.ip_utils._WHOIS_TIMEOUT", 0.5)
+    port = whois_server(b"route:      10.0.0.0/24\n", stall=True)
+    with pytest.raises(MsticpyConnectionError, match="interrupted"):
+        _asn_whois_query(" -i origin AS64500\r\n", "127.0.0.1", port)
 
 
 # Reply from whois.cymru.com for an address that is not announced
