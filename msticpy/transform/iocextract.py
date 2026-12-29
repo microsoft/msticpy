@@ -588,10 +588,12 @@ class IoCExtract:
             True if match.
 
         """
-        ignore_tld_current = self._ignore_tld
-        self._ignore_tld = ignore_tlds
         if ioc_type == IoCType.file_hash.name:
-            val_type = self.file_hash_type(input_str).name
+            hash_type = self.file_hash_type(input_str)
+            if hash_type == IoCType.unknown:
+                # The length doesn't match any known hash
+                return False
+            val_type = hash_type.name
         elif ioc_type == IoCType.hostname.name:
             val_type = "dns"
         else:
@@ -607,6 +609,8 @@ class IoCExtract:
         else:
             rgx = self._content_regex[val_type]
         pattern_match = rgx.comp_regex.fullmatch(input_str)
+        ignore_tld_current = self._ignore_tld
+        self._ignore_tld = ignore_tlds
         validated = self._validate_tld(input_str) if val_type == "dns" else True
         self._ignore_tld = ignore_tld_current
         return bool(pattern_match) and validated
