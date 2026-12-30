@@ -14,6 +14,7 @@ auditd is not available.
 """
 
 import datetime as dt
+from collections import defaultdict
 from typing import Any
 
 import ipywidgets as widgets
@@ -28,6 +29,11 @@ from ..datamodel.entities import GeoLocation, Host, IpAddress
 
 __version__ = VERSION
 __author__ = "Pete Bryan"
+
+_PAM_SESSION_REGEX = (
+    r"pam_unix(?:\((?P<Service>[^:)]*))?.+session (?P<Action>opened|closed)"
+    r"(?: for user (?P<Account>[^\s(]+))?"
+)
 
 _DETECTIONS_DEF_DIR = "resources"
 
@@ -125,6 +131,11 @@ def cluster_syslog_logons_df(logon_events: pd.DataFrame) -> pd.DataFrame:
     """
     Cluster logon sessions in syslog by start/end time based on PAM events.
 
+    Each session closed event is paired with the latest unpaired session opened
+    event of the same service and account. The events must also have the same
+    computer and process ID, if these columns are present. Overlapping sessions
+    of the same user on the same computer are combined into one session.
+
     Parameters
     ----------
     logon_events: pd.DataFrame
@@ -134,8 +145,9 @@ def cluster_syslog_logons_df(logon_events: pd.DataFrame) -> pd.DataFrame:
     Returns
     -------
     logon_sessions: pd.DataFrame
-        A dictionary of logon sessions including start and end times
-        and logged on user
+        A DataFrame of logon sessions including start and end times
+        and logged on user, ordered by start time. Sessions without both an
+        opened and a closed event are not included.
 
     Raises
     ------
@@ -143,50 +155,74 @@ def cluster_syslog_logons_df(logon_events: pd.DataFrame) -> pd.DataFrame:
         There are no logon sessions in the supplied data set
 
     """
-    users = []
-    starts = []
-    ends = []
-    ses_close_time = logon_events["TimeGenerated"].max()
-    ses_opened = 0
-    ses_closed = 0
-    # Extract logon session opened and logon session closed data.
-    logons_opened = (
-        (logon_events[logon_events["SyslogMessage"].str.contains("pam_unix.+session opened")])
-        .set_index("TimeGenerated")
-        .sort_index(ascending=True)
-    )
-    logons_closed = (
-        (logon_events[logon_events["SyslogMessage"].str.contains("pam_unix.+session closed")])
-        .set_index("TimeGenerated")
-        .sort_index(ascending=True)
-    )
-    if logons_opened.empty or logons_closed.empty:
+    events = _get_session_events(logon_events)
+    if not {"opened", "closed"} <= set(events["Action"]):
         raise MsticpyException("There are no logon sessions in the supplied data set")
 
-    # For each session identify the likely start and end times
-    while ses_opened < len(logons_opened.index) and ses_closed < len(logons_closed.index):
-        ses_start = (logons_opened.iloc[ses_opened]).name
-        ses_end = (logons_closed.iloc[ses_closed]).name
-        # If we can identify a user for the session add this to the details
-        if "User" in logons_opened.columns:
-            user = (logons_opened.iloc[ses_opened]).User
-        elif "Sudoer" in logons_opened.columns:
-            user = (logons_opened.iloc[ses_opened]).Sudoer
-        else:
-            user = "Unknown"
-        if ses_start <= ses_close_time and ses_opened != 0:
-            ses_opened += 1
-            continue
-        if ses_end < ses_start:
-            ses_closed += 1
-            continue
-        users.append(user)
-        starts.append(ses_start)
-        ends.append(ses_end)
-        ses_close_time = ses_end
-        ses_closed += 1
-        ses_opened += 1
-    return pd.DataFrame({"User": users, "Start": starts, "End": ends})
+    sessions = _combine_user_sessions(_pair_session_events(events))
+    return pd.DataFrame(sessions, columns=["User", "Start", "End"]).sort_values(
+        "Start", kind="stable", ignore_index=True
+    )
+
+
+def _get_session_events(logon_events: pd.DataFrame) -> pd.DataFrame:
+    """Return the PAM session events in time order, opened events first."""
+    events = logon_events["SyslogMessage"].str.extract(_PAM_SESSION_REGEX)
+    events["Time"] = logon_events["TimeGenerated"]
+    events["User"] = "Unknown"
+    for user_column in ("User", "Sudoer"):
+        if user_column in logon_events.columns:
+            events["User"] = logon_events[user_column]
+            break
+    for column in ("Computer", "ProcessID"):
+        events[column] = logon_events[column] if column in logon_events.columns else ""
+    return events.dropna(subset=["Action"]).sort_values(
+        ["Time", "Action"], ascending=[True, False]
+    )
+
+
+def _pair_session_events(events: pd.DataFrame) -> pd.DataFrame:
+    """
+    Return the start and end of each session that was opened and closed.
+
+    The process ID of systemd-user events is ignored, because systemd opens
+    these sessions in one process and closes them in another.
+
+    """
+    keys = events[["Computer", "Service", "Account", "ProcessID"]].astype(object)
+    keys = keys.where(keys.notna(), "")
+    keys.loc[keys["Service"] == "systemd-user", "ProcessID"] = ""
+    unpaired = defaultdict(list)
+    sessions = []
+    for key, action, user, time in zip(
+        keys.itertuples(index=False, name=None),
+        events["Action"],
+        events["User"],
+        events["Time"],
+        strict=True,
+    ):
+        if action == "opened":
+            unpaired[key].append((user, time))
+        elif unpaired[key]:
+            opened_by, start = unpaired[key].pop()
+            sessions.append((key[0], opened_by, start, time))
+    return pd.DataFrame(sessions, columns=["Computer", "User", "Start", "End"])
+
+
+def _combine_user_sessions(sessions: pd.DataFrame) -> list[dict[str, Any]]:
+    """Return the sessions with overlapping sessions of a user combined."""
+    combined: list[dict[str, Any]] = []
+    for (_, user), group in sessions.sort_values("Start").groupby(
+        ["Computer", "User"], dropna=False, sort=False
+    ):
+        current: dict[str, Any] = {}
+        for start, end in zip(group["Start"], group["End"], strict=True):
+            if current and start <= current["End"]:
+                current["End"] = max(current["End"], end)
+            else:
+                current = {"User": user, "Start": start, "End": end}
+                combined.append(current)
+    return combined
 
 
 @export
