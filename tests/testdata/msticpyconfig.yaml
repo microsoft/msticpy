@@ -46,6 +46,9 @@ TIProviders:
   VPNDetection:
     Primary: True
     Provider: "VPNDetection"
+  IP2Location:
+    Primary: True
+    Provider: "IP2Location"
   AzureSentinel:
     Args:
       WorkspaceID: "a927809c-8142-43e1-96b3-4ad87cfe95a3"

@@ -74,6 +74,9 @@ TIProviders:
   VPNDetection:
     Primary: True
     Provider: "VPNDetection"
+  IP2Location:
+    Primary: True
+    Provider: "IP2Location"
   OpenPageRank:
     Args:
       AuthKey:

@@ -110,6 +110,12 @@ TIProviders:
       AuthKey: *cred_key
     Primary: bool(default=False)
     Provider: "VPNDetection"
+  IP2Location:
+    Args:
+      # Leave AuthKey empty for keyless lookups (up to 1,000 queries/day), or set an IP2Location.io API key.
+      AuthKey: *cred_key
+    Primary: bool(default=False)
+    Provider: "IP2Location"
   RiskIQ:
     Primary: bool(default=True)
     Provider: "RiskIQ"
