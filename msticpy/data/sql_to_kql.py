@@ -195,7 +195,9 @@ def sql_to_kql(sql: str, target_tables: dict[str, str] | None = None) -> str:
     # replace table names
     if target_tables:
         for table, target_name in target_tables.items():
-            sql = sql.replace(table, target_name)
+            # whole names only: renaming "Event" must leave "EventID" alone
+            pattern = rf"(?<!\w(?=\w)){re.escape(table)}(?!(?<=\w)\w)"
+            sql = re.sub(pattern, target_name.replace("\\", r"\\"), sql)
 
     parsed_sql = parse(sql)
     query_lines = _parse_query(parsed_sql)

@@ -498,3 +498,33 @@ def test_case_insensitive_keywords():
     assert "SecurityEvent" in kql
     assert "where" in kql
     assert "project Message" in kql
+
+
+@pytest.mark.parametrize(
+    "sql, target_tables, expected",
+    [
+        (
+            "SELECT EventID, Event_Type, MyEvent FROM Event",
+            {"Event": "SecurityEvent"},
+            "SecurityEvent\n| project EventID, Event_Type, MyEvent",
+        ),
+        (
+            "SELECT Event.EventID FROM Event",
+            {"Event": "SecurityEvent"},
+            "SecurityEvent\n| project SecurityEvent.EventID",
+        ),
+        (
+            "SELECT EventID FROM db.Event",
+            {"db.": ""},
+            "Event\n| project EventID",
+        ),
+        (
+            "SELECT EventID FROM apt29-host",
+            {"apt29-host": "SecurityEvent"},
+            "SecurityEvent\n| project EventID",
+        ),
+    ],
+)
+def test_target_tables_whole_names(sql, target_tables, expected):
+    """Table renaming leaves longer names that contain the table name alone."""
+    assert sql_to_kql.sql_to_kql(sql, target_tables=target_tables) == expected
