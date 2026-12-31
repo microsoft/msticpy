@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Set, ValuesView
 
 # from collections import ChainMap
 from datetime import datetime, timedelta, timezone
@@ -427,12 +427,18 @@ class QuerySource:
         return relativedelta(**({unit_param: tm_val}))  # type: ignore[arg-type,return-value]
 
     @staticmethod
-    def _parse_param_list(param_value: str | list) -> list[Any]:
-        """Parse list, comma-delim str or str."""
+    def _parse_param_list(param_value: Any) -> list[Any]:
+        """Parse list-like, comma-delim str or single value."""
         if isinstance(param_value, list):
             return param_value
         if isinstance(param_value, str) and "," in param_value:
             return [item.strip() for item in param_value.split(",")]
+        # ndim is 1 for numpy arrays and pandas Series, Index and extension arrays
+        if (
+            isinstance(param_value, (tuple, range, Set, ValuesView))
+            or getattr(param_value, "ndim", 0) == 1
+        ):
+            return list(param_value)
         return [param_value]
 
     @staticmethod

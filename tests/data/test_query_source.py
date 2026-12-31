@@ -336,3 +336,68 @@ def test_datetime_strings(alerts_query, date_string, expected):
     start = _get_query_start(alerts_query, date_string)
 
     check.equal(start, pd.Timestamp(expected, tz="UTC"))
+
+
+@pytest.mark.parametrize(
+    "make_value",
+    [
+        lambda: ("a", "b"),
+        lambda: {"a": 0, "b": 0}.keys(),
+        lambda: {0: "a", 1: "b"}.values(),
+        lambda: pd.Series(["a", "b"], index=[5, 9]),
+        lambda: pd.Series(["a", "b"], dtype="category"),
+        lambda: pd.Index(["a", "b"]),
+        lambda: pd.Series(["a", "b", "a"]).unique(),
+        lambda: pd.Series(["a", "b"]).to_numpy(),
+    ],
+    ids=[
+        "tuple",
+        "keys",
+        "values",
+        "series",
+        "categorical",
+        "index",
+        "unique",
+        "ndarray",
+    ],
+)
+@pytest.mark.parametrize(
+    "formatters, expected",
+    [
+        (None, "'a', 'b'"),
+        ({"list": lambda items: "|".join(items)}, "a|b"),
+    ],
+)
+def test_list_param_list_like_values(make_value, formatters, expected):
+    """Every list-like value is expanded into its items."""
+    source = QuerySource(
+        "test",
+        {"args": {"query": "in ({ids})"}, "parameters": {"ids": {"type": "list"}}},
+        {},
+        {},
+    )
+    query = source.create_query(formatters=formatters, ids=make_value())
+    assert query == f"in ({expected})"
+
+
+def test_list_param_range():
+    """A range is expanded into its numbers."""
+    source = QuerySource(
+        "test",
+        {"args": {"query": "in ({ids})"}, "parameters": {"ids": {"type": "list"}}},
+        {},
+        {},
+    )
+    assert source.create_query(ids=range(4624, 4626)) == "in (4624, 4625)"
+
+
+@pytest.mark.parametrize("value", [{"a"}, frozenset({"a"}), ["a"], "a"])
+def test_list_param_single_item(value):
+    """Sets, lists and strings with one item give one quoted item."""
+    source = QuerySource(
+        "test",
+        {"args": {"query": "in ({ids})"}, "parameters": {"ids": {"type": "list"}}},
+        {},
+        {},
+    )
+    assert source.create_query(ids=value) == "in ('a')"
