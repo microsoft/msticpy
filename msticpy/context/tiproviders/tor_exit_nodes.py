@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
+from ipaddress import ip_address, ip_network
 from threading import Lock
 from typing import Any, ClassVar
 
@@ -46,6 +47,10 @@ class Tor(TIProvider):
         "https://raw.githubusercontent.com/SecOps-Institute/Tor-IP-Addresses"
         "/master/tor-exit-nodes.lst"
     )
+    # The Tor Project's list only has IPv4 addresses
+    _IPV6_URL: ClassVar[str] = (
+        "https://raw.githubusercontent.com/internetdata/tor-ip-database/main/tor-exit-ipv6.txt"
+    )
 
     _QUERIES: ClassVar[dict[str, Any]] = {"ipv4": None, "ipv6": None}
     _nodelist: ClassVar[dict[str, dict[str, Any]]] = {}
@@ -72,11 +77,23 @@ class Tor(TIProvider):
                     node_dict,
                 )
             if nodelist:
+                nodelist.update(cls._get_ipv6_nodes(now))
                 cls._nodelist = nodelist
                 cls._next_update = now + cls._UPDATE_INTERVAL
             else:
                 # Keep any list that we already have and don't retry on every lookup
                 cls._next_update = now + cls._RETRY_INTERVAL
+
+    @classmethod
+    def _get_ipv6_nodes(cls: type[Self], now: datetime) -> dict[str, dict[str, Any]]:
+        """Return the IPv6 exit nodes, or the current ones if the download fails."""
+        node_dict: dict[str, Any] = {"ExitNode": True, "LastStatus": now}
+        nodes: dict[str, dict[str, Any]] = {
+            str(ip_addr): node_dict
+            for network in cls._download_list(cls._IPV6_URL).split()
+            for ip_addr in ip_network(network)
+        }
+        return nodes or {key: node for key, node in cls._nodelist.items() if ":" in key}
 
     @staticmethod
     def _download_list(url: str) -> str:
@@ -159,6 +176,9 @@ class Tor(TIProvider):
         if result["Status"]:
             return pd.DataFrame([result])
 
+        if result["IocType"] == "ipv6":
+            ioc = str(ip_address(ioc))
+            result["Reference"] = self._IPV6_URL
         tor_node = self._nodelist.get(ioc)
 
         if tor_node:
