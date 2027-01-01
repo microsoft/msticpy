@@ -20,6 +20,8 @@ from msticpy.context.tiproviders.tor_exit_nodes import Tor
 _TOR_IP = "185.220.101.1"
 _NEW_TOR_IP = "185.220.101.2"
 _OTHER_IP = "104.117.0.237"
+_TOR_IPV6 = "2a0b:f4c2:1::a"
+_IPV6_LIST = "2a0b:f4c2:1::a/127\n2a0b:f4c2:2::1/128\n"
 _EXPIRED = datetime.min.replace(tzinfo=timezone.utc)
 
 
@@ -41,9 +43,11 @@ def tor(monkeypatch):
     return Tor()
 
 
-def _lookup(provider: Tor, ioc: str) -> dict:
+def _lookup(provider: Tor, ioc: str, ioc_type: str = "ipv4") -> dict:
     """Return the lookup result for `ioc` as a dictionary."""
-    return provider.lookup_ioc(ioc, ioc_type="ipv4").iloc[0].to_dict()
+    if "ipv6" not in respx.routes:
+        respx.get(Tor._IPV6_URL, name="ipv6").respond(text="")
+    return provider.lookup_ioc(ioc, ioc_type=ioc_type).iloc[0].to_dict()
 
 
 _FAILURES = [
@@ -155,3 +159,34 @@ def test_parallel_lookups_share_one_download(tor):
 
     assert all(result["Severity"] == "warning" for result in results)
     assert main.call_count == 1
+
+
+@respx.mock
+@pytest.mark.parametrize("ioc", [_TOR_IPV6, "2a0b:f4c2:1::b", "2A0B:F4C2:2:0:0:0:0:1"])
+def test_ipv6_exit_nodes(tor, ioc):
+    """Test lookups of IPv6 exits, which the main list doesn't have."""
+    respx.get(Tor._BASE_URL).respond(text=_exit_addresses(_TOR_IP))
+    respx.get(Tor._IPV6_URL, name="ipv6").respond(text=_IPV6_LIST)
+
+    found = _lookup(tor, ioc, "ipv6")
+
+    assert found["Severity"] == "warning"
+    assert found["Reference"] == Tor._IPV6_URL
+    assert _lookup(tor, "2a0b:f4c2:1::c", "ipv6")["Details"] == "Not found."
+    assert _lookup(tor, _TOR_IP)["Severity"] == "warning"
+
+
+@respx.mock
+@pytest.mark.parametrize("failure", _FAILURES)
+def test_ipv6_nodes_are_kept_if_refresh_fails(tor, monkeypatch, failure):
+    """Test that a failing IPv6 download affects neither list."""
+    respx.get(Tor._BASE_URL).respond(text=_exit_addresses(_TOR_IP))
+    ipv6 = respx.get(Tor._IPV6_URL, name="ipv6").respond(text=_IPV6_LIST)
+    _lookup(tor, _TOR_IPV6, "ipv6")
+
+    ipv6.mock(**{"return_value": None, "side_effect": None, **failure})
+    monkeypatch.setattr(Tor, "_next_update", _EXPIRED)
+
+    assert _lookup(tor, _TOR_IPV6, "ipv6")["Severity"] == "warning"
+    assert _lookup(tor, _TOR_IP)["Severity"] == "warning"
+    assert ipv6.call_count == 2
